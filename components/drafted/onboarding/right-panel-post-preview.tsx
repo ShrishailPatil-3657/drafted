@@ -4,6 +4,8 @@ import { useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import dynamic from 'next/dynamic'
 import type { LottieRefCurrentProps } from 'lottie-react'
+import aiWritingData from '@/lib/animations/ai-writing.json'
+import aiDoneData from '@/lib/animations/ai-done.json'
 
 const Lottie = dynamic(() => import('lottie-react'), { ssr: false })
 
@@ -83,7 +85,7 @@ export function RightPanelPostPreview({ isGenerating, post, hasGenerated }: Prop
             className="flex flex-col items-center justify-center gap-4"
           >
             <Lottie
-              path="/animations/ai-writing.json"
+              animationData={aiWritingData}
               loop
               autoplay
               style={{ width: 80, height: 40 }}
@@ -102,7 +104,7 @@ export function RightPanelPostPreview({ isGenerating, post, hasGenerated }: Prop
             <div className="flex items-center gap-2 mb-4">
               <Lottie
                 lottieRef={lottieRef}
-                path="/animations/ai-done.json"
+                animationData={aiDoneData}
                 loop={false}
                 autoplay
                 style={{ width: 28, height: 28 }}

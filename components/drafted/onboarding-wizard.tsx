@@ -1,8 +1,7 @@
 'use client'
 
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { useCompletion } from 'ai/react'
 import { saveVoiceProfile } from '@/actions/voice'
 import { WizardProgressBar } from './onboarding/wizard-progress-bar'
 import { RightPanelPostPreview } from './onboarding/right-panel-post-preview'
@@ -24,6 +23,48 @@ const TOTAL_STEPS = 11
 // Steps that trigger a new AI post preview when navigating away from them
 const AI_TRIGGER_STEPS = new Set([5, 6, 7, 8, 9])
 
+function useTextStream() {
+  const [text, setText] = useState('')
+  const [isLoading, setIsLoading] = useState(false)
+  const abortRef = useRef<AbortController | null>(null)
+
+  const stream = useCallback(async (body: object) => {
+    if (abortRef.current) abortRef.current.abort()
+    abortRef.current = new AbortController()
+
+    setIsLoading(true)
+    setText('')
+
+    try {
+      const response = await fetch('/api/voice/preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: abortRef.current.signal,
+      })
+
+      if (!response.body) return
+
+      const reader = response.body.getReader()
+      const decoder = new TextDecoder()
+
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        setText((prev) => prev + decoder.decode(value, { stream: true }))
+      }
+    } catch (error) {
+      if (error instanceof Error && error.name !== 'AbortError') {
+        console.error('Stream error:', error)
+      }
+    } finally {
+      setIsLoading(false)
+    }
+  }, [])
+
+  return { text, isLoading, stream }
+}
+
 type Props = {
   initialName: string
 }
@@ -34,17 +75,15 @@ export function OnboardingWizard({ initialName }: Props) {
   const [direction, setDirection] = useState<1 | -1>(1)
   const [isSaving, setIsSaving] = useState(false)
 
-  const { completion, isLoading, complete } = useCompletion({
-    api: '/api/voice/preview',
-  })
+  const { text: completion, isLoading, stream } = useTextStream()
 
   const hasGenerated = completion.length > 0 || isLoading
 
   const triggerPreview = useCallback(
     (stepAnswers: VoiceAnswers) => {
-      complete('', { body: { answers: stepAnswers } })
+      stream({ answers: stepAnswers })
     },
-    [complete]
+    [stream]
   )
 
   function updateAnswers<K extends keyof VoiceAnswers>(key: K, value: VoiceAnswers[K]) {
@@ -265,7 +304,7 @@ export function OnboardingWizard({ initialName }: Props) {
       </div>
 
       {/* Right panel — dark */}
-      <div className="hidden lg:flex flex-col w-[420px] xl:w-[480px] bg-zinc-950 border-l border-zinc-800 sticky top-0 h-screen overflow-hidden">
+      <div className="hidden lg:flex flex-col w-105 xl:w-120 bg-zinc-950 border-l border-zinc-800 sticky top-0 h-screen overflow-hidden">
         <RightPanelPostPreview
           isGenerating={isLoading}
           post={completion}

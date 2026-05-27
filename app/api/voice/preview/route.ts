@@ -4,5 +4,5 @@ import type { VoiceAnswers } from '@/types/voice'
 export async function POST(request: Request) {
   const body = (await request.json()) as { answers: VoiceAnswers }
   const result = streamVoicePreview(body.answers)
-  return result.toDataStreamResponse()
+  return result.toTextStreamResponse()
 }
