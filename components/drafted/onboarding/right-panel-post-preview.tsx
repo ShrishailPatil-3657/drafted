@@ -13,9 +13,10 @@ type Props = {
   isGenerating: boolean
   post: string
   hasGenerated: boolean
+  hasPostSample: boolean
 }
 
-export function RightPanelPostPreview({ isGenerating, post, hasGenerated }: Props) {
+export function RightPanelPostPreview({ isGenerating, post, hasGenerated, hasPostSample }: Props) {
   const lottieRef = useRef<LottieRefCurrentProps>(null)
 
   useEffect(() => {
@@ -26,7 +27,7 @@ export function RightPanelPostPreview({ isGenerating, post, hasGenerated }: Prop
   }, [isGenerating, post])
 
   return (
-    <div className="flex flex-col h-full justify-center px-8 py-10">
+    <div className="flex flex-col h-full justify-center px-8 py-8 overflow-y-auto">
       <AnimatePresence mode="wait">
         {!hasGenerated ? (
           <motion.div
@@ -39,7 +40,7 @@ export function RightPanelPostPreview({ isGenerating, post, hasGenerated }: Prop
           >
             <div className="flex items-center gap-2 mb-6">
               <span className="w-1.5 h-1.5 rounded-full bg-zinc-600 animate-pulse" />
-              <p className="text-zinc-500 text-sm">Your voice is taking shape…</p>
+              <p className="text-zinc-500 text-sm">Your first post appears at step 3.</p>
             </div>
             <div className="space-y-2.5">
               {[85, 92, 70, 88, 55, 78].map((w, i) => (
@@ -73,7 +74,7 @@ export function RightPanelPostPreview({ isGenerating, post, hasGenerated }: Prop
                 />
               ))}
             </div>
-            <p className="text-zinc-600 text-xs mt-8">Gets sharper with each answer</p>
+            <p className="text-zinc-600 text-xs mt-8">More answers = sharper voice.</p>
           </motion.div>
         ) : isGenerating ? (
           <motion.div
@@ -90,7 +91,7 @@ export function RightPanelPostPreview({ isGenerating, post, hasGenerated }: Prop
               autoplay
               style={{ width: 80, height: 40 }}
             />
-            <p className="text-zinc-500 text-sm">Writing your post…</p>
+            <p className="text-zinc-500 text-sm">Drafting in your voice…</p>
           </motion.div>
         ) : (
           <motion.div
@@ -119,7 +120,26 @@ export function RightPanelPostPreview({ isGenerating, post, hasGenerated }: Prop
                 {isGenerating && <span className="animate-pulse ml-0.5">▌</span>}
               </p>
             </div>
-            <p className="text-zinc-600 text-xs">Gets sharper with each answer →</p>
+
+            {/* Smart nudge — shown only when no writing sample was provided */}
+            <AnimatePresence>
+              {!hasPostSample && (
+                <motion.div
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.3, delay: 0.2 }}
+                  className="flex items-start gap-2.5 rounded-xl border border-zinc-800 bg-zinc-900/40 px-4 py-3"
+                >
+                  <span className="mt-0.5 w-1.5 h-1.5 rounded-full bg-zinc-500 shrink-0" />
+                  <p className="text-zinc-500 text-xs leading-relaxed">
+                    Rough draft — add a writing sample in the last step to sharpen voice accuracy.
+                  </p>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            <p className="text-zinc-600 text-xs">Keeps improving as you answer more.</p>
           </motion.div>
         )}
       </AnimatePresence>

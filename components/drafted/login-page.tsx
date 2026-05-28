@@ -10,75 +10,7 @@ const EXPO = [0.16, 1, 0.3, 1] as const
 
 type Step = "email" | "otp" | "loading"
 
-// ─── Ambient orb ────────────────────────────────────────────────────────────
-function AmbientOrb({
-  className,
-  style,
-  delay = 0,
-  duration = 18,
-}: {
-  className: string
-  style?: React.CSSProperties
-  delay?: number
-  duration?: number
-}) {
-  return (
-    <motion.div
-      className={className}
-      style={style}
-      animate={{
-        x: [0, 30, -20, 10, 0],
-        y: [0, -25, 15, -10, 0],
-        scale: [1, 1.08, 0.96, 1.04, 1],
-      }}
-      transition={{ duration, delay, repeat: Infinity, ease: "easeInOut" }}
-    />
-  )
-}
-
-// ─── Shimmer CTA button ──────────────────────────────────────────────────────
-function ShimmerButton({
-  onClick,
-  disabled,
-  children,
-}: {
-  onClick?: () => void
-  disabled?: boolean
-  children: React.ReactNode
-}) {
-  const [hovered, setHovered] = useState(false)
-  return (
-    <motion.button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      onHoverStart={() => setHovered(true)}
-      onHoverEnd={() => setHovered(false)}
-      whileTap={disabled ? {} : { scale: 0.985 }}
-      transition={{ duration: 0.12 }}
-      className="relative w-full overflow-hidden rounded-lg py-3 text-sm font-semibold tracking-wide disabled:cursor-not-allowed disabled:opacity-50"
-      style={{
-        background: "oklch(0.96 0.004 240)",
-        color: "oklch(0.1 0.005 240)",
-        fontFamily: "var(--font-geist-sans)",
-      }}
-    >
-      <motion.div
-        initial={{ x: "-100%", skewX: -12 }}
-        animate={hovered && !disabled ? { x: "200%" } : { x: "-100%" }}
-        transition={{ duration: 0.55, ease: EXPO }}
-        className="pointer-events-none absolute inset-y-0 w-1/3"
-        style={{
-          background:
-            "linear-gradient(90deg, transparent 0%, oklch(1 0 0 / 0.35) 50%, transparent 100%)",
-        }}
-      />
-      {children}
-    </motion.button>
-  )
-}
-
-// ─── Google icon ─────────────────────────────────────────────────────────────
+// ─── Google icon ──────────────────────────────────────────────────────────────
 function GoogleIcon() {
   return (
     <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
@@ -102,7 +34,61 @@ function GoogleIcon() {
   )
 }
 
-// ─── OTP 6-digit input ───────────────────────────────────────────────────────
+// ─── Shimmer CTA button ───────────────────────────────────────────────────────
+function ShimmerButton({
+  onClick,
+  disabled,
+  loading,
+  children,
+}: {
+  onClick?: () => void
+  disabled?: boolean
+  loading?: boolean
+  children: React.ReactNode
+}) {
+  const [hovered, setHovered] = useState(false)
+  return (
+    <motion.button
+      type="button"
+      onClick={onClick}
+      disabled={disabled || loading}
+      onHoverStart={() => setHovered(true)}
+      onHoverEnd={() => setHovered(false)}
+      whileTap={!disabled && !loading ? { scale: 0.97 } : {}}
+      transition={{ duration: 0.1 }}
+      className="relative w-full overflow-hidden rounded-full py-3 text-sm font-medium bg-zinc-900 text-white hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40 transition-colors"
+    >
+      <motion.div
+        initial={{ x: "-100%", skewX: -12 }}
+        animate={hovered && !disabled && !loading ? { x: "200%" } : { x: "-100%" }}
+        transition={{ duration: 0.55, ease: EXPO }}
+        className="pointer-events-none absolute inset-y-0 w-1/3"
+        style={{
+          background:
+            "linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.08) 50%, transparent 100%)",
+        }}
+      />
+      {loading ? (
+        <span className="flex items-center justify-center gap-2.5">
+          <motion.span
+            animate={{ rotate: 360 }}
+            transition={{ duration: 0.8, repeat: Infinity, ease: "linear" }}
+            className="inline-block h-3.5 w-3.5 rounded-full border-2"
+            style={{
+              borderColor: "rgba(255,255,255,0.2)",
+              borderTopColor: "white",
+            }}
+          />
+          {children}
+        </span>
+      ) : (
+        children
+      )}
+    </motion.button>
+  )
+}
+
+// ─── OTP 6-digit input ────────────────────────────────────────────────────────
 function OtpInput({
   onComplete,
   disabled,
@@ -131,7 +117,10 @@ function OtpInput({
     commit(next)
   }
 
-  const handleKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
+  const handleKeyDown = (
+    index: number,
+    e: React.KeyboardEvent<HTMLInputElement>
+  ) => {
     if (e.key === "Backspace" && digits[index] === "" && index > 0) {
       const next = [...digits]
       next[index - 1] = ""
@@ -144,21 +133,12 @@ function OtpInput({
     e.preventDefault()
     const raw = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6)
     if (!raw) return
-    const next = Array(6).fill("")
-    for (let i = 0; i < raw.length; i++) next[i] = raw[i]
+    const next = Array(6).fill("") as string[]
+    for (let i = 0; i < raw.length; i++) next[i] = raw.charAt(i)
     setDigits(next)
     inputRefs.current[Math.min(raw.length, 5)]?.focus()
     if (raw.length >= 6) onComplete(raw.slice(0, 6))
   }
-
-  const boxStyle = (filled: boolean): React.CSSProperties => ({
-    background: "oklch(0.11 0.005 240)",
-    color: "oklch(0.97 0.004 240)",
-    boxShadow: filled
-      ? "0 0 0 1.5px oklch(0.65 0.04 240), 0 0 12px oklch(0.55 0.05 240 / 0.12)"
-      : "0 0 0 1px oklch(1 0 0 / 11%)",
-    transition: "box-shadow 0.18s",
-  })
 
   const renderBoxes = (indices: number[]) =>
     indices.map((i) => (
@@ -175,59 +155,176 @@ function OtpInput({
         onKeyDown={(e) => handleKeyDown(i, e)}
         onPaste={handlePaste}
         disabled={disabled}
-        className="h-14 w-12 rounded-lg text-center text-xl font-mono outline-none disabled:opacity-40"
-        style={boxStyle(!!digits[i])}
+        className={[
+          "h-14 w-12 rounded-xl text-center text-xl font-mono outline-none border-[1.5px] transition-all duration-150 disabled:opacity-40 text-zinc-900",
+          digits[i]
+            ? "border-zinc-900 bg-zinc-50"
+            : "border-zinc-200 bg-white focus:border-zinc-400",
+        ].join(" ")}
       />
     ))
 
   return (
     <div className="flex items-center justify-center gap-2">
       {renderBoxes([0, 1, 2])}
-      <div className="mx-1 h-px w-4" style={{ background: "oklch(1 0 0 / 20%)" }} />
+      <div className="mx-1 h-px w-4 bg-zinc-200" />
       {renderBoxes([3, 4, 5])}
     </div>
   )
 }
 
-// ─── Step animation variants ─────────────────────────────────────────────────
+// ─── Step animation variants ──────────────────────────────────────────────────
 const stepVariants = {
-  enter: { opacity: 0, y: 8, filter: "blur(4px)" },
+  enter: { opacity: 0, y: 10, filter: "blur(4px)" },
   center: { opacity: 1, y: 0, filter: "blur(0px)" },
-  exit: { opacity: 0, y: -8, filter: "blur(4px)" },
+  exit: { opacity: 0, y: -10, filter: "blur(4px)" },
 }
 const stepTransition = { duration: 0.28, ease: EXPO }
 
-// ─── Main component ──────────────────────────────────────────────────────────
+// ─── Right panel — brand content ──────────────────────────────────────────────
+function BrandPanel() {
+  return (
+    <div className="relative flex h-full flex-col px-10 py-12 justify-between overflow-hidden">
+      {/* Ambient glow */}
+      <div
+        className="pointer-events-none absolute inset-0"
+        aria-hidden="true"
+        style={{
+          background:
+            "radial-gradient(ellipse at 25% 55%, oklch(0.38 0.09 240 / 0.13) 0%, transparent 65%)",
+        }}
+      />
+
+      {/* Logo */}
+      <div className="relative">
+        <Image
+          src="/drafted-logo.png"
+          alt="Drafted"
+          width={100}
+          height={32}
+          className="object-contain"
+          style={{ mixBlendMode: "screen" }}
+        />
+      </div>
+
+      {/* Center content */}
+      <div className="relative space-y-8">
+        <div className="space-y-3">
+          <p
+            className="text-xs uppercase tracking-widest"
+            style={{ color: "oklch(0.42 0.01 240)" }}
+          >
+            What you get
+          </p>
+          <h2
+            className="font-display text-[1.55rem] font-semibold leading-[1.2] tracking-tight"
+            style={{ color: "oklch(0.97 0.004 240)" }}
+          >
+            Your voice on LinkedIn.
+            <br />
+            Consistent.
+          </h2>
+        </div>
+
+        <div className="space-y-3.5">
+          {[
+            "Posts that sound exactly like you",
+            "Built for B2B founders",
+            "Ready in under 8 minutes",
+          ].map((point) => (
+            <div key={point} className="flex items-start gap-3">
+              <div
+                className="mt-1.5 h-1 w-1 rounded-full shrink-0"
+                style={{ background: "oklch(0.52 0.02 240)" }}
+              />
+              <p
+                className="text-sm leading-relaxed"
+                style={{ color: "oklch(0.52 0.01 240)" }}
+              >
+                {point}
+              </p>
+            </div>
+          ))}
+        </div>
+
+        {/* Sample post card */}
+        <div
+          className="rounded-2xl p-5 space-y-3"
+          style={{
+            background: "oklch(0.11 0.005 240)",
+            border: "1px solid oklch(1 0 0 / 8%)",
+          }}
+        >
+          <div className="flex items-center gap-2.5">
+            <div
+              className="h-8 w-8 rounded-full flex items-center justify-center text-xs font-semibold shrink-0"
+              style={{
+                background: "oklch(0.25 0.01 240)",
+                color: "oklch(0.75 0.01 240)",
+              }}
+            >
+              SP
+            </div>
+            <div>
+              <p
+                className="text-xs font-medium leading-none"
+                style={{ color: "oklch(0.82 0.006 240)" }}
+              >
+                Shrishail Patil
+              </p>
+              <p
+                className="text-[11px] mt-0.5"
+                style={{ color: "oklch(0.45 0.008 240)" }}
+              >
+                Founder at Drafted
+              </p>
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            {[
+              "Most founders disappear from LinkedIn",
+              "for 3 months, post twice, then vanish again.",
+              "",
+              "Here&rsquo;s how I fixed that in 8 minutes.",
+            ].map((line, i) => (
+              <p
+                key={i}
+                className="text-xs leading-relaxed"
+                style={{ color: "oklch(0.58 0.008 240)" }}
+                dangerouslySetInnerHTML={{ __html: line || "&nbsp;" }}
+              />
+            ))}
+          </div>
+          <div
+            className="flex items-center gap-4 pt-1 text-[11px]"
+            style={{ color: "oklch(0.38 0.008 240)" }}
+          >
+            <span>👍 128</span>
+            <span>24 comments</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom */}
+      <p
+        className="relative text-xs"
+        style={{ color: "oklch(0.32 0.006 240)" }}
+      >
+        drafted.so
+      </p>
+    </div>
+  )
+}
+
+// ─── Main component ───────────────────────────────────────────────────────────
 export function LoginPage() {
-  const canvasRef = useRef<HTMLCanvasElement>(null)
   const [step, setStep] = useState<Step>("email")
   const [email, setEmail] = useState("")
-  const [emailFocused, setEmailFocused] = useState(false)
   const [isSending, setIsSending] = useState(false)
   const [isVerifying, setIsVerifying] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [resendCooldown, setResendCooldown] = useState(0)
 
-  // Noise grain canvas — drawn once
-  useEffect(() => {
-    const canvas = canvasRef.current
-    if (!canvas) return
-    const ctx = canvas.getContext("2d")
-    if (!ctx) return
-    canvas.width = 256
-    canvas.height = 256
-    const imageData = ctx.createImageData(256, 256)
-    for (let i = 0; i < imageData.data.length; i += 4) {
-      const v = Math.random() * 255
-      imageData.data[i] = v
-      imageData.data[i + 1] = v
-      imageData.data[i + 2] = v
-      imageData.data[i + 3] = 18
-    }
-    ctx.putImageData(imageData, 0, 0)
-  }, [])
-
-  // Resend countdown ticker
   useEffect(() => {
     if (resendCooldown === 0) return
     const t = setTimeout(() => setResendCooldown((c) => c - 1), 1000)
@@ -253,7 +350,6 @@ export function LoginPage() {
     setStep("loading")
     setError(null)
     const result = await verifyOtp(email.trim(), code)
-    // Only reached if verifyOtp returned an error (redirect throws, never returns)
     if (result?.error) {
       setError(result.error)
       setIsVerifying(false)
@@ -277,383 +373,214 @@ export function LoginPage() {
   }
 
   return (
-    <div
-      className="relative flex min-h-screen w-full items-center justify-center overflow-hidden px-4"
-      style={{ background: "oklch(0.07 0.005 240)" }}
-    >
-      {/* Grain overlay */}
-      <canvas
-        ref={canvasRef}
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-50 h-full w-full opacity-[0.35]"
-        style={{ mixBlendMode: "overlay" }}
-      />
-
-      {/* Dot grid */}
-      <svg
-        className="pointer-events-none absolute inset-0 h-full w-full"
-        aria-hidden="true"
-      >
-        <defs>
-          <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
-            <circle cx="1" cy="1" r="0.8" fill="white" fillOpacity="0.03" />
-          </pattern>
-        </defs>
-        <rect width="100%" height="100%" fill="url(#dots)" />
-      </svg>
-
-      {/* Ambient orbs */}
-      <AmbientOrb
-        className="pointer-events-none absolute -left-48 -top-48 h-[42rem] w-[42rem] rounded-full"
-        style={{
-          background:
-            "radial-gradient(circle, oklch(0.38 0.09 240 / 0.14) 0%, transparent 70%)",
-        }}
-        duration={22}
-      />
-      <AmbientOrb
-        className="pointer-events-none absolute -bottom-48 -right-24 h-[36rem] w-[36rem] rounded-full"
-        style={{
-          background:
-            "radial-gradient(circle, oklch(0.5 0.07 270 / 0.1) 0%, transparent 70%)",
-        }}
-        delay={7}
-        duration={28}
-      />
-
-      {/* Card */}
+    <div className="min-h-screen bg-[#e8e8e8] flex items-center justify-center p-6 lg:p-10">
       <motion.div
         initial={{ opacity: 0, y: 28, filter: "blur(10px)" }}
         animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-        transition={{ duration: 0.85, ease: EXPO }}
-        className="relative z-10 w-full max-w-[420px] overflow-hidden rounded-2xl"
-        style={{
-          background: "oklch(0.095 0.005 240)",
-          border: "1px solid oklch(1 0 0 / 8%)",
-          boxShadow:
-            "0 0 80px oklch(0.4 0.06 240 / 0.08), 0 32px 64px oklch(0 0 0 / 0.4)",
-        }}
+        transition={{ duration: 0.7, ease: EXPO }}
+        className="w-full max-w-220 rounded-[28px] overflow-hidden flex min-h-140 shadow-[0_24px_80px_rgba(0,0,0,0.12),0_8px_24px_rgba(0,0,0,0.06)]"
       >
-        {/* Logo */}
-        <div className="flex justify-center pb-7 pt-10">
-          <Image
-            src="/drafted-logo.png"
-            alt="Drafted"
-            width={110}
-            height={36}
-            className="object-contain"
-            style={{ mixBlendMode: "screen" }}
-          />
+        {/* Left panel — form */}
+        <div className="flex-1 bg-white flex flex-col px-10 py-10 lg:px-14 lg:py-12">
+          <div className="mb-10">
+            <Image
+              src="/drafted-logo-light.png"
+              alt="Drafted"
+              width={110}
+              height={36}
+              className="object-contain"
+            />
+          </div>
+
+          <div className="flex-1 flex flex-col justify-center">
+            <div className="max-w-85">
+              <AnimatePresence mode="wait">
+
+                {/* ── Email step ──────────────────────────────────── */}
+                {step === "email" && (
+                  <motion.div
+                    key="email"
+                    variants={stepVariants}
+                    initial="enter"
+                    animate="center"
+                    exit="exit"
+                    transition={stepTransition}
+                  >
+                    <div className="mb-8">
+                      <p className="text-xs text-zinc-400 uppercase tracking-[0.08em] mb-1.5">
+                        Get started
+                      </p>
+                      <h1 className="font-display text-[1.75rem] font-semibold text-zinc-900 tracking-tight leading-[1.2]">
+                        Welcome to Drafted.
+                      </h1>
+                      <p className="text-zinc-500 text-sm leading-relaxed mt-2">
+                        Sign in or create your account.
+                      </p>
+                    </div>
+
+                    <div className="space-y-4">
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="email-input"
+                          className="block text-xs font-medium uppercase tracking-[0.08em] text-zinc-400"
+                        >
+                          Email
+                        </label>
+                        <input
+                          id="email-input"
+                          type="email"
+                          placeholder="you@company.com"
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          onKeyDown={(e) => e.key === "Enter" && handleSendOtp()}
+                          className="w-full px-4 py-3 text-sm border border-zinc-200 rounded-xl bg-white text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:border-zinc-400 transition-colors"
+                        />
+                      </div>
+
+                      <AnimatePresence>
+                        {error && (
+                          <motion.p
+                            initial={{ opacity: 0, y: -4 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: -4 }}
+                            transition={{ duration: 0.18, ease: EXPO }}
+                            className="text-xs text-red-500"
+                          >
+                            {error}
+                          </motion.p>
+                        )}
+                      </AnimatePresence>
+
+                      <ShimmerButton
+                        onClick={handleSendOtp}
+                        disabled={!email.trim()}
+                        loading={isSending}
+                      >
+                        {isSending ? "Sending…" : "Continue"}
+                      </ShimmerButton>
+
+                      <div className="flex items-center gap-3">
+                        <div className="h-px flex-1 bg-zinc-100" />
+                        <span className="text-xs text-zinc-400">or</span>
+                        <div className="h-px flex-1 bg-zinc-100" />
+                      </div>
+
+                      <motion.button
+                        type="button"
+                        onClick={handleGoogleSignIn}
+                        whileTap={{ scale: 0.985 }}
+                        transition={{ duration: 0.1 }}
+                        className="flex w-full items-center justify-center gap-3 rounded-xl py-3 text-sm font-medium text-zinc-700 bg-zinc-50 border border-zinc-200 hover:bg-zinc-100 hover:border-zinc-300 transition-colors"
+                      >
+                        <GoogleIcon />
+                        Continue with Google
+                      </motion.button>
+                    </div>
+                  </motion.div>
+                )}
+
+                {/* ── OTP step ─────────────────────────────────────── */}
+                {step === "otp" && (
+                  <motion.div
+                    key="otp"
+                    variants={stepVariants}
+                    initial="enter"
+                    animate="center"
+                    exit="exit"
+                    transition={stepTransition}
+                  >
+                    <motion.button
+                      type="button"
+                      onClick={() => {
+                        setStep("email")
+                        setError(null)
+                      }}
+                      whileTap={{ scale: 0.96 }}
+                      transition={{ duration: 0.1 }}
+                      className="mb-7 text-sm text-zinc-400 hover:text-zinc-700 transition-colors"
+                    >
+                      ← Back
+                    </motion.button>
+
+                    <div className="mb-8">
+                      <h2 className="font-display text-[1.75rem] font-semibold text-zinc-900 tracking-tight leading-[1.2]">
+                        Check your inbox.
+                      </h2>
+                      <p className="text-zinc-500 text-sm leading-relaxed mt-2">
+                        We sent a 6-digit code to{" "}
+                        <span className="text-zinc-700 font-medium">{email}</span>
+                      </p>
+                    </div>
+
+                    <div className="space-y-5">
+                      <OtpInput onComplete={handleVerify} disabled={isVerifying} />
+
+                      <AnimatePresence>
+                        {error && (
+                          <motion.p
+                            initial={{ opacity: 0, y: -4 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: -4 }}
+                            transition={{ duration: 0.18, ease: EXPO }}
+                            className="text-center text-xs text-red-500"
+                          >
+                            {error}
+                          </motion.p>
+                        )}
+                      </AnimatePresence>
+
+                      <p className="text-center text-xs text-zinc-400">
+                        Didn&apos;t get it?{" "}
+                        <button
+                          type="button"
+                          onClick={handleResend}
+                          disabled={resendCooldown > 0}
+                          className={[
+                            "transition-colors duration-150 disabled:cursor-default",
+                            resendCooldown > 0
+                              ? "text-zinc-300"
+                              : "text-zinc-500 hover:text-zinc-900",
+                          ].join(" ")}
+                        >
+                          {resendCooldown > 0
+                            ? `Resend in ${resendCooldown}s`
+                            : "Resend code"}
+                        </button>
+                      </p>
+                    </div>
+                  </motion.div>
+                )}
+
+                {/* ── Loading step ─────────────────────────────────── */}
+                {step === "loading" && (
+                  <motion.div
+                    key="loading"
+                    variants={stepVariants}
+                    initial="enter"
+                    animate="center"
+                    exit="exit"
+                    transition={stepTransition}
+                    className="flex min-h-75 flex-col items-center justify-center gap-4"
+                  >
+                    <motion.div
+                      animate={{ rotate: 360 }}
+                      transition={{ duration: 0.9, repeat: Infinity, ease: "linear" }}
+                      className="h-7 w-7 rounded-full border-2 border-zinc-200 border-t-zinc-900"
+                    />
+                    <p className="text-sm text-zinc-500">Signing you in…</p>
+                  </motion.div>
+                )}
+
+              </AnimatePresence>
+            </div>
+          </div>
         </div>
 
-        {/* Step content */}
-        <div className="min-h-[360px] px-10 pb-10">
-          <AnimatePresence mode="wait">
-            {/* ── Step 1: Email ───────────────────────────────────────── */}
-            {step === "email" && (
-              <motion.div
-                key="email"
-                variants={stepVariants}
-                initial="enter"
-                animate="center"
-                exit="exit"
-                transition={stepTransition}
-              >
-                <div className="mb-8">
-                  <h1
-                    className="mb-1.5"
-                    style={{
-                      fontFamily: "var(--font-bricolage)",
-                      fontSize: "1.5rem",
-                      fontWeight: 700,
-                      letterSpacing: "-0.025em",
-                      color: "oklch(0.97 0.004 240)",
-                    }}
-                  >
-                    Welcome to Drafted
-                  </h1>
-                  <p
-                    className="text-sm"
-                    style={{
-                      color: "oklch(0.45 0.01 240)",
-                      fontFamily: "var(--font-geist-sans)",
-                    }}
-                  >
-                    Sign in or create your account.
-                  </p>
-                </div>
-
-                <div className="space-y-4">
-                  {/* Email input */}
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="email-input"
-                      className="block text-[10px] font-medium uppercase tracking-[0.18em]"
-                      style={{
-                        color: "oklch(0.44 0.01 240)",
-                        fontFamily: "var(--font-geist-sans)",
-                      }}
-                    >
-                      Email
-                    </label>
-                    <motion.div
-                      animate={{
-                        boxShadow: emailFocused
-                          ? "0 0 0 1.5px oklch(0.65 0.04 240), 0 0 18px oklch(0.55 0.05 240 / 0.15)"
-                          : "0 0 0 1px oklch(1 0 0 / 11%)",
-                      }}
-                      transition={{ duration: 0.2 }}
-                      className="overflow-hidden rounded-lg"
-                    >
-                      <input
-                        id="email-input"
-                        type="email"
-                        placeholder="you@company.com"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        onFocus={() => setEmailFocused(true)}
-                        onBlur={() => setEmailFocused(false)}
-                        onKeyDown={(e) => e.key === "Enter" && handleSendOtp()}
-                        className="w-full px-4 py-3 text-sm outline-none"
-                        style={{
-                          background: "oklch(0.11 0.005 240)",
-                          color: "oklch(0.95 0.003 240)",
-                          fontFamily: "var(--font-geist-sans)",
-                        }}
-                      />
-                    </motion.div>
-                  </div>
-
-                  {error && (
-                    <p
-                      className="text-xs"
-                      style={{
-                        color: "oklch(0.65 0.15 20)",
-                        fontFamily: "var(--font-geist-sans)",
-                      }}
-                    >
-                      {error}
-                    </p>
-                  )}
-
-                  <ShimmerButton
-                    onClick={handleSendOtp}
-                    disabled={isSending || !email.trim()}
-                  >
-                    {isSending ? "Sending…" : "Continue"}
-                  </ShimmerButton>
-
-                  {/* Divider */}
-                  <div className="flex items-center gap-3">
-                    <div
-                      className="h-px flex-1"
-                      style={{ background: "oklch(1 0 0 / 8%)" }}
-                    />
-                    <span
-                      className="text-xs"
-                      style={{
-                        color: "oklch(0.38 0.008 240)",
-                        fontFamily: "var(--font-geist-sans)",
-                      }}
-                    >
-                      or
-                    </span>
-                    <div
-                      className="h-px flex-1"
-                      style={{ background: "oklch(1 0 0 / 8%)" }}
-                    />
-                  </div>
-
-                  {/* Google */}
-                  <motion.button
-                    type="button"
-                    onClick={handleGoogleSignIn}
-                    whileTap={{ scale: 0.985 }}
-                    transition={{ duration: 0.12 }}
-                    className="flex w-full items-center justify-center gap-3 rounded-lg py-3 text-sm font-medium"
-                    style={{
-                      background: "oklch(0.11 0.005 240)",
-                      color: "oklch(0.82 0.008 240)",
-                      border: "1px solid oklch(1 0 0 / 10%)",
-                      fontFamily: "var(--font-geist-sans)",
-                      transition: "background 0.18s, border-color 0.18s",
-                    }}
-                    onMouseEnter={(e) => {
-                      ;(e.currentTarget as HTMLButtonElement).style.background =
-                        "oklch(0.13 0.005 240)"
-                      ;(e.currentTarget as HTMLButtonElement).style.borderColor =
-                        "oklch(1 0 0 / 16%)"
-                    }}
-                    onMouseLeave={(e) => {
-                      ;(e.currentTarget as HTMLButtonElement).style.background =
-                        "oklch(0.11 0.005 240)"
-                      ;(e.currentTarget as HTMLButtonElement).style.borderColor =
-                        "oklch(1 0 0 / 10%)"
-                    }}
-                  >
-                    <GoogleIcon />
-                    Continue with Google
-                  </motion.button>
-                </div>
-              </motion.div>
-            )}
-
-            {/* ── Step 2: OTP ─────────────────────────────────────────── */}
-            {step === "otp" && (
-              <motion.div
-                key="otp"
-                variants={stepVariants}
-                initial="enter"
-                animate="center"
-                exit="exit"
-                transition={stepTransition}
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStep("email")
-                    setError(null)
-                  }}
-                  className="mb-7 flex items-center gap-1.5 text-xs transition-colors duration-150"
-                  style={{
-                    color: "oklch(0.42 0.01 240)",
-                    fontFamily: "var(--font-geist-sans)",
-                  }}
-                  onMouseEnter={(e) =>
-                    ((e.currentTarget as HTMLButtonElement).style.color =
-                      "oklch(0.7 0.01 240)")
-                  }
-                  onMouseLeave={(e) =>
-                    ((e.currentTarget as HTMLButtonElement).style.color =
-                      "oklch(0.42 0.01 240)")
-                  }
-                >
-                  ← Back
-                </button>
-
-                <div className="mb-8">
-                  <h2
-                    className="mb-1.5"
-                    style={{
-                      fontFamily: "var(--font-bricolage)",
-                      fontSize: "1.5rem",
-                      fontWeight: 700,
-                      letterSpacing: "-0.025em",
-                      color: "oklch(0.97 0.004 240)",
-                    }}
-                  >
-                    Check your inbox
-                  </h2>
-                  <p
-                    className="text-sm"
-                    style={{
-                      color: "oklch(0.45 0.01 240)",
-                      fontFamily: "var(--font-geist-sans)",
-                    }}
-                  >
-                    We sent a 6-digit code to{" "}
-                    <span style={{ color: "oklch(0.72 0.01 240)" }}>{email}</span>
-                  </p>
-                </div>
-
-                <div className="space-y-5">
-                  <OtpInput onComplete={handleVerify} disabled={isVerifying} />
-
-                  {error && (
-                    <p
-                      className="text-center text-xs"
-                      style={{
-                        color: "oklch(0.65 0.15 20)",
-                        fontFamily: "var(--font-geist-sans)",
-                      }}
-                    >
-                      {error}
-                    </p>
-                  )}
-
-                  <p
-                    className="text-center text-xs"
-                    style={{
-                      color: "oklch(0.38 0.008 240)",
-                      fontFamily: "var(--font-geist-sans)",
-                    }}
-                  >
-                    Didn&apos;t get it?{" "}
-                    <button
-                      type="button"
-                      onClick={handleResend}
-                      disabled={resendCooldown > 0}
-                      className="transition-colors duration-150 disabled:cursor-default"
-                      style={{
-                        color:
-                          resendCooldown > 0
-                            ? "oklch(0.35 0.008 240)"
-                            : "oklch(0.65 0.01 240)",
-                        fontFamily: "var(--font-geist-sans)",
-                      }}
-                      onMouseEnter={(e) => {
-                        if (resendCooldown === 0) {
-                          (e.currentTarget as HTMLButtonElement).style.color =
-                            "oklch(0.82 0.008 240)"
-                        }
-                      }}
-                      onMouseLeave={(e) => {
-                        if (resendCooldown === 0) {
-                          (e.currentTarget as HTMLButtonElement).style.color =
-                            "oklch(0.65 0.01 240)"
-                        }
-                      }}
-                    >
-                      {resendCooldown > 0
-                        ? `Resend in ${resendCooldown}s`
-                        : "Resend code"}
-                    </button>
-                  </p>
-                </div>
-              </motion.div>
-            )}
-
-            {/* ── Step 3: Loading ─────────────────────────────────────── */}
-            {step === "loading" && (
-              <motion.div
-                key="loading"
-                variants={stepVariants}
-                initial="enter"
-                animate="center"
-                exit="exit"
-                transition={stepTransition}
-                className="flex min-h-[300px] flex-col items-center justify-center gap-4"
-              >
-                <motion.div
-                  animate={{ rotate: 360 }}
-                  transition={{ duration: 0.9, repeat: Infinity, ease: "linear" }}
-                  className="h-7 w-7 rounded-full"
-                  style={{
-                    border: "2px solid oklch(1 0 0 / 10%)",
-                    borderTopColor: "oklch(0.75 0.04 240)",
-                  }}
-                />
-                <p
-                  className="text-sm"
-                  style={{
-                    color: "oklch(0.45 0.01 240)",
-                    fontFamily: "var(--font-geist-sans)",
-                  }}
-                >
-                  Signing you in…
-                </p>
-              </motion.div>
-            )}
-          </AnimatePresence>
+        {/* Right panel — brand */}
+        <div className="hidden lg:block w-90 shrink-0 bg-zinc-950">
+          <BrandPanel />
         </div>
       </motion.div>
-
-      <style>{`
-        @media (prefers-reduced-motion: reduce) {
-          * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
-        }
-        input::placeholder { color: oklch(0.32 0.006 240); }
-      `}</style>
     </div>
   )
 }

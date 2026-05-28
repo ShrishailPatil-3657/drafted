@@ -24,52 +24,36 @@ export async function saveVoiceProfile(
   const step2 = answers.step2
   const step3 = answers.step3
   const step4 = answers.step4
-  const step5 = answers.step5
-  const step6 = answers.step6
-  const step7 = answers.step7
-  const step9 = answers.step9
-  const step10 = answers.step10
 
   const { system, prompt } = buildVoicePreviewPrompt(answers)
+
+  const descriptors = step2?.style_descriptors ?? []
 
   const generated_profile: GeneratedVoiceProfile = {
     company: {
       name: step0?.company ?? '',
       description: step0?.description ?? '',
-      website: step0?.website ?? '',
-      stage: step1?.stage ?? '',
-      industry: step1?.industry.join(', ') ?? '',
     },
     founder: {
       name: step0?.name ?? '',
       role: step0?.role ?? '',
-      icp: step0?.icp ?? '',
     },
     voice: {
-      tone: step4?.tone ?? [],
+      style_descriptors: descriptors,
       never_say: [
-        ...(step6?.never_say ?? []),
-        ...(step6?.never_say_other ? [step6.never_say_other] : []),
+        ...(step3?.never_say ?? []),
+        ...(step3?.never_say_other ? [step3.never_say_other] : []),
       ],
-      topics: [
-        ...(step3?.topics ?? []),
-        ...(step3?.topics_other ? [step3.topics_other] : []),
-      ],
-      audience: step2?.audience ?? [],
-      goal: step7?.goal ?? '',
-      personality_text: step5?.personality_text ?? '',
+      audience: step1?.audience ?? [],
+      goal: step1?.goal ?? '',
+      voice_text: step2?.voice_text ?? '',
+      post_length: step4?.post_length ?? 'standard',
       writing_style: {
-        formality: step4?.tone.includes('Polished') ? 0.7 : 0.2,
-        sentence_length: step4?.tone.includes('Direct & punchy')
-          ? 'short_punchy'
-          : 'medium',
-        uses_data: step4?.tone.includes('Data-driven') ?? false,
-        storytelling: step4?.tone.includes('Storyteller') ?? false,
+        formality: descriptors.includes('Polished and considered') ? 0.7 : 0.2,
+        sentence_length: descriptors.includes('Concise and direct') ? 'short_punchy' : 'medium',
+        uses_data: descriptors.includes('Anchors points in data'),
+        storytelling: descriptors.includes('Leads with narrative'),
       },
-    },
-    calibration: {
-      selected_post_index: step9?.selected_post_index ?? null,
-      reference_post: step10?.reference_post ?? null,
     },
     prompt_context: `${prompt}\n\nSystem: ${system}`,
     assessment_depth: 'quick',

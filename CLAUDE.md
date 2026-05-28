@@ -74,7 +74,7 @@ drafted/
 ├── hooks/                      # Client-side React hooks
 ├── types/
 │   └── supabase.ts             # Auto-generated — NEVER edit manually
-└── proxy.ts                    # Supabase session management (root level — Next.js 16 renamed middleware → proxy)
+└── middleware.ts               # Next.js middleware — Supabase session refresh on every request
 ```
 
 ### Data Flow

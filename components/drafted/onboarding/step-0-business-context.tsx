@@ -45,11 +45,12 @@ export function Step0BusinessContext({ value, initialName, onChange }: Props) {
   return (
     <div className="space-y-5">
       <div>
-        <h2 className="text-2xl font-semibold text-zinc-900 tracking-tight">
-          Let's start with your company.
+        <p className="text-xs text-zinc-400 uppercase tracking-[0.08em] mb-1">About you</p>
+        <h2 className="font-display text-[1.75rem] font-semibold text-zinc-900 tracking-tight leading-[1.2]">
+          Let's start with the basics.
         </h2>
-        <p className="text-zinc-500 text-sm mt-1.5">
-          Every post needs to know who you are and what you're building.
+        <p className="text-zinc-500 text-base leading-relaxed mt-2">
+          We use this to personalise every post we generate.
         </p>
       </div>
       <div className="space-y-4">
@@ -86,18 +87,6 @@ export function Step0BusinessContext({ value, initialName, onChange }: Props) {
             className="w-full px-4 py-2.5 text-sm border border-zinc-200 rounded-xl bg-white text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:border-zinc-400 transition-colors"
           />
         </div>
-        <Field
-          label="Who buys from you (your ICP)"
-          value={value.icp ?? ''}
-          onChange={update('icp')}
-          placeholder="Early-stage B2B SaaS founders with 1–50 employees"
-        />
-        <Field
-          label="Website URL"
-          value={value.website ?? ''}
-          onChange={update('website')}
-          placeholder="drafted.so"
-        />
       </div>
     </div>
   )

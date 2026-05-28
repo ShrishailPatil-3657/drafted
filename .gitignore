@@ -50,3 +50,11 @@ next-env.d.ts
 # Local screenshots
 login-page-initial.png
 login-with-logo.png
+after-magic-link.png
+login-clean.png
+login-page.png
+otp-sent.png
+
+# AI tooling
+.superpowers/
+docs/superpowers/

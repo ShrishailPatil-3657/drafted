@@ -1,11 +1,30 @@
 'use client'
 
 import { motion, AnimatePresence } from 'framer-motion'
-import type { Step8Answers } from '@/types/voice'
+import { PillSelector } from './pill-selector'
+import type { Step4Answers } from '@/types/voice'
+
+const LENGTH_OPTIONS = [
+  'Concise — under 150 words',
+  'Standard — 150–300 words',
+  'Long-form — 300+ words',
+]
 
 type Props = {
-  value: Partial<Step8Answers>
-  onChange: (v: Partial<Step8Answers>) => void
+  value: Partial<Step4Answers>
+  onChange: (v: Partial<Step4Answers>) => void
+}
+
+const lengthMap: Record<string, Step4Answers['post_length']> = {
+  'Concise — under 150 words': 'concise',
+  'Standard — 150–300 words': 'standard',
+  'Long-form — 300+ words': 'long-form',
+}
+
+const lengthReverseMap: Record<Step4Answers['post_length'], string> = {
+  concise: 'Concise — under 150 words',
+  standard: 'Standard — 150–300 words',
+  'long-form': 'Long-form — 300+ words',
 }
 
 export function Step8PastePosts({ value, onChange }: Props) {
@@ -23,16 +42,20 @@ export function Step8PastePosts({ value, onChange }: Props) {
     }
   }
 
+  const selectedLengthLabel = value.post_length ? [lengthReverseMap[value.post_length]] : []
+
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-2xl font-semibold text-zinc-900 tracking-tight">
-          Paste posts you've written.
+        <p className="text-xs text-zinc-400 uppercase tracking-[0.08em] mb-1">Your writing & preferences</p>
+        <h2 className="font-display text-[1.75rem] font-semibold text-zinc-900 tracking-tight leading-[1.2]">
+          Share examples of your writing.
         </h2>
-        <p className="text-zinc-500 text-sm mt-1.5">
+        <p className="text-zinc-500 text-base leading-relaxed mt-2">
           Good ones, bad ones — doesn't matter. We're reading your voice, not grading your content.
         </p>
       </div>
+
       <div className="space-y-4">
         <AnimatePresence initial={false}>
           {posts.map((post, i) => (
@@ -47,7 +70,7 @@ export function Step8PastePosts({ value, onChange }: Props) {
                 value={post}
                 onChange={(e) => updatePost(i, e.target.value)}
                 rows={4}
-                placeholder={`Post ${i + 1}${i === 0 ? ' (required)' : ' (optional)'}…`}
+                placeholder={`Post ${i + 1}…`}
                 className="w-full px-4 py-3 text-sm border border-zinc-200 rounded-xl bg-white text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:border-zinc-400 transition-colors resize-none leading-relaxed"
               />
             </motion.div>
@@ -62,6 +85,23 @@ export function Step8PastePosts({ value, onChange }: Props) {
             <span className="text-base leading-none">+</span> Add another post
           </button>
         )}
+      </div>
+
+      <div className="space-y-2">
+        <p className="text-sm font-medium text-zinc-700">
+          Preferred post length{' '}
+          <span className="text-zinc-400 font-normal">(optional)</span>
+        </p>
+        <PillSelector
+          options={LENGTH_OPTIONS}
+          selected={selectedLengthLabel}
+          multiSelect={false}
+          showOtherInput={false}
+          onChange={([label]) => {
+            const postLength = label ? lengthMap[label] : undefined
+            onChange({ ...value, post_length: postLength })
+          }}
+        />
       </div>
     </div>
   )

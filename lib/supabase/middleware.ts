@@ -35,13 +35,19 @@ export async function updateSession(request: NextRequest) {
     pathname.startsWith('/api/auth/callback') ||
     pathname.startsWith('/api/voice/preview')
 
+  const isApiRoute = pathname.startsWith('/api/')
+
   if (!user && !isPublicPath) {
+    if (isApiRoute) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
     const url = request.nextUrl.clone()
     url.pathname = '/login'
     return NextResponse.redirect(url)
   }
 
-  if (user && !isPublicPath && pathname !== '/onboarding') {
+  // API routes are always reachable for authenticated users regardless of onboarding state
+  if (user && !isPublicPath && !isApiRoute && pathname !== '/onboarding') {
     const { data: profile } = await supabase
       .from('profiles')
       .select('onboarding_completed')

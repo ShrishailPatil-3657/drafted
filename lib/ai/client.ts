@@ -36,6 +36,29 @@ export async function buildVoiceProfile(answers: Record<string, string>) {
   return text
 }
 
+// Calls Groq Whisper for audio-to-text transcription.
+// Kept in this file to preserve the single-provider rule — never call Groq/Anthropic directly outside here.
+export async function transcribeAudio(audio: File): Promise<string> {
+  const formData = new FormData()
+  formData.append('file', audio, audio.name)
+  formData.append('model', 'whisper-large-v3')
+
+  const response = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
+    },
+    body: formData,
+  })
+
+  if (!response.ok) {
+    throw new Error(`Transcription failed: ${response.statusText}`)
+  }
+
+  const data = (await response.json()) as { text: string }
+  return data.text
+}
+
 export function buildVoicePreviewPrompt(answers: VoiceAnswers): {
   system: string
   prompt: string
@@ -45,33 +68,31 @@ export function buildVoicePreviewPrompt(answers: VoiceAnswers): {
   const step2 = answers.step2
   const step3 = answers.step3
   const step4 = answers.step4
-  const step5 = answers.step5
-  const step6 = answers.step6
-  const step7 = answers.step7
-  const step8 = answers.step8
 
   const companyLine = step0
     ? `Company: ${step0.company}. ${step0.description}. Role: ${step0.role}.`
     : ''
-  const audienceLine = step2 ? `Audience: ${step2.audience.join(', ')}.` : ''
-  const topicsLine = step3
-    ? `Topics: ${[...step3.topics, step3.topics_other].filter(Boolean).join(', ')}.`
-    : ''
-  const toneLine = step4 ? `Tone: ${step4.tone.join(', ')}.` : ''
-  const personalityLine = step5
-    ? `Voice (raw): "${step5.personality_text}"`
-    : ''
-  const neverSayLine = step6
-    ? `Never use: ${[...step6.never_say, step6.never_say_other].filter(Boolean).join(', ')}.`
-    : ''
-  const goalLine = step7 ? `Post goal: ${step7.goal}.` : ''
-  const stageLine = step1
-    ? `Stage: ${step1.stage}. Industry: ${step1.industry.join(', ')}.`
+  const audienceLine =
+    step1?.audience && step1.audience.length > 0
+      ? `Audience: ${step1.audience.join(', ')}.`
+      : ''
+  const goalLine = step1?.goal ? `Post goal: ${step1.goal}.` : ''
+  const voiceLine = step2?.voice_text ? `Voice (raw): "${step2.voice_text}"` : ''
+  const styleLine =
+    step2?.style_descriptors && step2.style_descriptors.length > 0
+      ? `Communication style: ${step2.style_descriptors.join(', ')}.`
+      : ''
+  const neverSayLine =
+    step3
+      ? `Never use: ${[...step3.never_say, step3.never_say_other].filter(Boolean).join(', ')}.`
+      : ''
+  const lengthLine = step4?.post_length
+    ? `Post length preference: ${step4.post_length === 'concise' ? 'under 150 words' : step4.post_length === 'standard' ? '150–300 words' : '300+ words'}.`
     : ''
 
   const rawPostsSample =
-    step8 && step8.raw_posts.filter(Boolean).length > 0
-      ? `\n\nSample of their actual writing:\n${step8.raw_posts
+    step4?.raw_posts && step4.raw_posts.filter(Boolean).length > 0
+      ? `\n\nSample of their actual writing:\n${step4.raw_posts
           .filter(Boolean)
           .slice(0, 2)
           .map((p, i) => `Post ${i + 1}:\n${p}`)
@@ -80,19 +101,25 @@ export function buildVoicePreviewPrompt(answers: VoiceAnswers): {
 
   const contextParts = [
     companyLine,
-    stageLine,
     audienceLine,
-    topicsLine,
-    toneLine,
-    personalityLine,
-    neverSayLine,
     goalLine,
+    voiceLine,
+    styleLine,
+    neverSayLine,
+    lengthLine,
   ].filter(Boolean)
+
+  const wordCountRule =
+    step4?.post_length === 'concise'
+      ? 'under 150 words'
+      : step4?.post_length === 'long-form'
+        ? '300–500 words'
+        : '150–300 words'
 
   const system = `You are a ghostwriter for B2B founders on LinkedIn. Write exactly in the founder's voice — not polished, not generic, not template-like. Match their sentence structure, word choice, and rhythm exactly.
 
 Rules:
-- 150–250 words max
+- ${wordCountRule} — strictly respect this length
 - No hashtags unless they use them in their own writing
 - No "excited to share", "game-changer", "synergy", "leverage", "unlock", "journey", "empower" — ever
 - No corporate speak

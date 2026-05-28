@@ -15,6 +15,16 @@ type PillSelectorProps = {
   otherPlaceholder?: string
 }
 
+const EASE_OUT_QUART = [0.25, 1, 0.5, 1] as [number, number, number, number]
+const EASE_OUT_EXPO = [0.16, 1, 0.3, 1] as [number, number, number, number]
+
+const pillVariants = {
+  hidden: { opacity: 0, scale: 0.88 },
+  visible: { opacity: 1, scale: 1 },
+}
+
+const fillTransition = { duration: 0.2, ease: EASE_OUT_EXPO }
+
 export function PillSelector({
   options,
   selected,
@@ -26,6 +36,7 @@ export function PillSelector({
   otherPlaceholder = 'Describe yours...',
 }: PillSelectorProps) {
   const [otherExpanded, setOtherExpanded] = useState(false)
+  const [localOtherValue, setLocalOtherValue] = useState(otherValue)
   const inputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -48,44 +59,85 @@ export function PillSelector({
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap gap-2">
-        {options.map((option) => (
-          <button
-            key={option}
-            type="button"
-            onClick={() => toggle(option)}
-            className={cn(
-              'px-4 py-2 rounded-full text-sm font-medium border transition-all duration-150',
-              selected.includes(option)
-                ? 'bg-zinc-900 text-white border-zinc-900'
-                : 'bg-white text-zinc-700 border-zinc-200 hover:border-zinc-400'
-            )}
-          >
-            {option}
-          </button>
-        ))}
+      <motion.div
+        className="flex flex-wrap gap-2"
+        initial="hidden"
+        animate="visible"
+        variants={{
+          visible: { transition: { staggerChildren: 0.04, delayChildren: 0.05 } },
+        }}
+      >
+        {options.map((option) => {
+          const isActive = selected.includes(option)
+          return (
+            <motion.button
+              key={option}
+              type="button"
+              variants={pillVariants}
+              transition={{ duration: 0.22, ease: EASE_OUT_QUART }}
+              whileTap={{ scale: 0.9, transition: { duration: 0.1 } }}
+              onClick={() => toggle(option)}
+              className={cn(
+                'relative overflow-hidden px-4 py-1.5 rounded-full text-[13px] font-medium border transition-colors duration-200',
+                isActive ? 'border-zinc-900' : 'border-zinc-200 hover:border-zinc-400'
+              )}
+            >
+              {/* spring fill */}
+              <motion.span
+                aria-hidden
+                className="absolute inset-0 rounded-full bg-zinc-900 pointer-events-none"
+                initial={false}
+                animate={{
+                  clipPath: isActive
+                    ? 'inset(0 0% 0 0 round 9999px)'
+                    : 'inset(0 100% 0 0 round 9999px)',
+                }}
+                transition={fillTransition}
+              />
+              <span className={cn('relative z-10 transition-colors duration-200', isActive ? 'text-white' : 'text-zinc-700')}>
+                {option}
+              </span>
+            </motion.button>
+          )
+        })}
+
         {showOtherInput && (
-          <button
+          <motion.button
             type="button"
+            variants={pillVariants}
+            transition={{ duration: 0.22, ease: EASE_OUT_QUART }}
+            whileTap={{ scale: 0.9, transition: { duration: 0.1 } }}
             onClick={() => setOtherExpanded((v) => !v)}
             className={cn(
-              'px-4 py-2 rounded-full text-sm font-medium border transition-all duration-150 flex items-center gap-1',
-              otherExpanded
-                ? 'bg-zinc-900 text-white border-zinc-900'
-                : 'bg-white text-zinc-700 border-zinc-200 hover:border-zinc-400'
+              'relative overflow-hidden px-4 py-2 rounded-full text-sm font-medium border transition-colors duration-200',
+              otherExpanded ? 'border-zinc-900' : 'border-zinc-200 hover:border-zinc-400'
             )}
           >
-            Other
+            {/* spring fill */}
             <motion.span
-              animate={{ rotate: otherExpanded ? 180 : 0 }}
-              transition={{ duration: 0.2 }}
-              className="inline-block text-xs"
-            >
-              ↓
-            </motion.span>
-          </button>
+              aria-hidden
+              className="absolute inset-0 rounded-full bg-zinc-900 pointer-events-none"
+              initial={false}
+              animate={{
+                clipPath: otherExpanded
+                  ? 'inset(0 0% 0 0 round 9999px)'
+                  : 'inset(0 100% 0 0 round 9999px)',
+              }}
+              transition={fillTransition}
+            />
+            <span className={cn('relative z-10 flex items-center gap-1 transition-colors duration-200', otherExpanded ? 'text-white' : 'text-zinc-700')}>
+              Other
+              <motion.span
+                animate={{ rotate: otherExpanded ? 180 : 0 }}
+                transition={{ duration: 0.2, ease: EASE_OUT_QUART }}
+                className="inline-block text-xs"
+              >
+                ↓
+              </motion.span>
+            </span>
+          </motion.button>
         )}
-      </div>
+      </motion.div>
 
       <AnimatePresence>
         {otherExpanded && (
@@ -93,14 +145,17 @@ export function PillSelector({
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.2, ease: 'easeInOut' }}
+            transition={{ duration: 0.22, ease: EASE_OUT_QUART }}
             className="overflow-hidden"
           >
             <input
               ref={inputRef}
               type="text"
-              value={otherValue}
-              onChange={(e) => onOtherChange?.(e.target.value)}
+              value={onOtherChange ? otherValue : localOtherValue}
+              onChange={(e) => {
+                setLocalOtherValue(e.target.value)
+                onOtherChange?.(e.target.value)
+              }}
               placeholder={otherPlaceholder}
               className="w-full px-4 py-2.5 text-sm border border-zinc-200 rounded-xl bg-white text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:border-zinc-400 transition-colors"
             />
