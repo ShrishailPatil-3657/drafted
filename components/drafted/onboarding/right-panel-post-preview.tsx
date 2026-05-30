@@ -4,8 +4,8 @@ import { useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import dynamic from 'next/dynamic'
 import type { LottieRefCurrentProps } from 'lottie-react'
-import aiWritingData from '@/lib/animations/ai-writing.json'
 import aiDoneData from '@/lib/animations/ai-done.json'
+import { GradientOrb } from './gradient-orb'
 
 const Lottie = dynamic(() => import('lottie-react'), { ssr: false })
 
@@ -26,72 +26,28 @@ export function RightPanelPostPreview({ isGenerating, post, hasGenerated, hasPos
     }
   }, [isGenerating, post])
 
+  const showOrb = !hasGenerated || isGenerating
+  const orbLabel = hasGenerated
+    ? 'Drafting in your voice…'
+    : 'Your first post appears at step 3.'
+
   return (
-    <div className="flex flex-col h-full justify-center px-8 py-8 overflow-y-auto">
+    <div className="flex flex-col min-h-full justify-center px-8 py-8 pb-28">
       <AnimatePresence mode="wait">
-        {!hasGenerated ? (
+        {showOrb ? (
           <motion.div
-            key="skeleton"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.3 }}
-            className="space-y-4"
+            key="orb"
+            initial={{ opacity: 0, scale: 0.9 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0 }}
+            transition={{ duration: 0.35, ease: 'easeIn' }}
+            className="flex flex-col items-center gap-6"
           >
-            <div className="flex items-center gap-2 mb-6">
+            <GradientOrb />
+            <div className="flex items-center gap-2">
               <span className="w-1.5 h-1.5 rounded-full bg-zinc-600 animate-pulse" />
-              <p className="text-zinc-500 text-sm">Your first post appears at step 3.</p>
+              <p className="text-zinc-500 text-sm">{orbLabel}</p>
             </div>
-            <div className="space-y-2.5">
-              {[85, 92, 70, 88, 55, 78].map((w, i) => (
-                <motion.div
-                  key={i}
-                  className="h-2.5 bg-zinc-800 rounded-full"
-                  style={{ width: `${w}%` }}
-                  animate={{ opacity: [0.2, 0.5, 0.2] }}
-                  transition={{
-                    duration: 2,
-                    repeat: Infinity,
-                    delay: i * 0.18,
-                    ease: 'easeInOut',
-                  }}
-                />
-              ))}
-            </div>
-            <div className="mt-6 space-y-2.5">
-              {[60, 80, 45].map((w, i) => (
-                <motion.div
-                  key={i}
-                  className="h-2.5 bg-zinc-800 rounded-full"
-                  style={{ width: `${w}%` }}
-                  animate={{ opacity: [0.2, 0.5, 0.2] }}
-                  transition={{
-                    duration: 2,
-                    repeat: Infinity,
-                    delay: 1.4 + i * 0.18,
-                    ease: 'easeInOut',
-                  }}
-                />
-              ))}
-            </div>
-            <p className="text-zinc-600 text-xs mt-8">More answers = sharper voice.</p>
-          </motion.div>
-        ) : isGenerating ? (
-          <motion.div
-            key="generating"
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ duration: 0.3 }}
-            className="flex flex-col items-center justify-center gap-4"
-          >
-            <Lottie
-              animationData={aiWritingData}
-              loop
-              autoplay
-              style={{ width: 80, height: 40 }}
-            />
-            <p className="text-zinc-500 text-sm">Drafting in your voice…</p>
           </motion.div>
         ) : (
           <motion.div
@@ -99,7 +55,7 @@ export function RightPanelPostPreview({ isGenerating, post, hasGenerated, hasPos
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.4, ease: 'easeOut' }}
+            transition={{ duration: 0.4, ease: 'easeOut', delay: 0.1 }}
             className="space-y-4"
           >
             <div className="flex items-center gap-2 mb-4">
@@ -115,13 +71,12 @@ export function RightPanelPostPreview({ isGenerating, post, hasGenerated, hasPos
               </p>
             </div>
             <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
-              <p className="text-zinc-100 text-sm leading-relaxed whitespace-pre-wrap">
+              <p className="text-zinc-100 text-sm leading-[1.85] whitespace-pre-wrap">
                 {post}
                 {isGenerating && <span className="animate-pulse ml-0.5">▌</span>}
               </p>
             </div>
 
-            {/* Smart nudge — shown only when no writing sample was provided */}
             <AnimatePresence>
               {!hasPostSample && (
                 <motion.div
