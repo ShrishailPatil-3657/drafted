@@ -195,18 +195,6 @@ function BrandPanel() {
         }}
       />
 
-      {/* Logo */}
-      <div className="relative">
-        <Image
-          src="/drafted-logo.png"
-          alt="Drafted"
-          width={100}
-          height={32}
-          className="object-contain"
-          style={{ mixBlendMode: "screen" }}
-        />
-      </div>
-
       {/* Center content */}
       <div className="relative space-y-8">
         <div className="space-y-3">
@@ -310,7 +298,7 @@ function BrandPanel() {
         className="relative text-xs"
         style={{ color: "oklch(0.32 0.006 240)" }}
       >
-        drafted.so
+        Drafted
       </p>
     </div>
   )
@@ -384,14 +372,14 @@ export function LoginPage() {
         <div className="flex-1 bg-white flex flex-col px-10 py-10 lg:px-14 lg:py-12">
           <div className="mb-10">
             <Image
-              src="/drafted-logo-light.png"
+              src="/drafted-icon-text-light.png"
               alt="Drafted"
-              width={110}
-              height={36}
+              width={130}
+              height={39}
               className="object-contain"
+              style={{ height: "auto" }}
             />
           </div>
-
           <div className="flex-1 flex flex-col justify-center">
             <div className="max-w-85">
               <AnimatePresence mode="wait">

@@ -14,7 +14,7 @@
 
 **30-day goal:** Working product, 10 paying customers, $2,000–$5,000 MRR.
 
-**Founder:** Shrishail Patil · drafted.so
+**Founder:** Shrishail Patil
 
 ---
 

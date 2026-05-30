@@ -1,7 +1,6 @@
 'use server'
 
 import { cookies } from 'next/headers'
-import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { buildVoicePreviewPrompt } from '@/lib/ai/client'
 import type { VoiceAnswers, GeneratedVoiceProfile } from '@/types/voice'
@@ -72,7 +71,8 @@ export async function saveVoiceProfile(
     )
 
   if (upsertError) {
-    return { success: false, error: upsertError.message }
+    console.error('[saveVoiceProfile] upsert:', upsertError)
+    return { success: false, error: 'Failed to save profile. Please try again.' }
   }
 
   const { error: profileError } = await supabase
@@ -81,10 +81,11 @@ export async function saveVoiceProfile(
     .eq('id', user.id)
 
   if (profileError) {
-    return { success: false, error: profileError.message }
+    console.error('[saveVoiceProfile] profile update:', profileError)
+    return { success: false, error: 'Failed to save profile. Please try again.' }
   }
 
-  redirect('/dashboard')
+  return { success: true }
 }
 
 export async function getVoiceProfile() {

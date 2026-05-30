@@ -21,13 +21,13 @@ type Props = {
 
 export function Step6RedLines({ value, onChange }: Props) {
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <div>
         <p className="text-xs text-zinc-400 uppercase tracking-[0.08em] mb-1">Your boundaries</p>
-        <h2 className="font-display text-[1.75rem] font-semibold text-zinc-900 tracking-tight leading-[1.2]">
+        <h2 className="font-display text-[2rem] font-bold text-zinc-900 tracking-tight leading-[1.15]">
           What would you instantly delete from a draft?
         </h2>
-        <p className="text-zinc-500 text-base leading-relaxed mt-2">
+        <p className="text-zinc-600 text-sm leading-relaxed mt-3">
           The AI will avoid these in every post it generates for you.
         </p>
       </div>

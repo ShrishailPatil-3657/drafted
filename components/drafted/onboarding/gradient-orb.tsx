@@ -25,13 +25,15 @@ export function GradientOrb() {
 
   return (
     <motion.div
-      className={`drafted-orb drafted-orb-p${palette}`}
       animate={{ scale: [1, 1.04, 1] }}
       transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
+      style={{ flexShrink: 0 }}
     >
-      {[0, 1, 2, 3, 4].map((b) => (
-        <div key={b} className={`drafted-blob drafted-blob-p${palette}-b${b}`} />
-      ))}
+      <div className={`drafted-orb drafted-orb-p${palette}`}>
+        {[0, 1, 2, 3, 4].map((b) => (
+          <div key={b} className={`drafted-blob drafted-blob-p${palette}-b${b}`} />
+        ))}
+      </div>
     </motion.div>
   )
 }

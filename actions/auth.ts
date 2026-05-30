@@ -37,9 +37,8 @@ export async function verifyOtp(
   redirect(profile?.onboarding_completed ? "/dashboard" : "/onboarding")
 }
 
-export async function signOut(): Promise<{ error?: string }> {
+export async function signOut(): Promise<void> {
   const supabase = await createClient()
-  const { error } = await supabase.auth.signOut()
-  if (error) return { error: error.message }
+  await supabase.auth.signOut()
   redirect("/login")
 }
