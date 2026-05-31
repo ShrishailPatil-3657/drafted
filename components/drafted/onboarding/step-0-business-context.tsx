@@ -1,5 +1,6 @@
 'use client'
 
+import { useEffect } from 'react'
 import type { Step0Answers } from '@/types/voice'
 
 type Props = {
@@ -32,6 +33,7 @@ function Field({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
+        maxLength={100}
         className="w-full px-4 py-2.5 text-sm border border-zinc-200 rounded-xl bg-white text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:border-zinc-400 transition-colors"
       />
     </div>
@@ -41,6 +43,14 @@ function Field({
 export function Step0BusinessContext({ value, initialName, onChange }: Props) {
   const update = (key: keyof Step0Answers) => (v: string) =>
     onChange({ ...value, [key]: v })
+
+  // Seed answer state with the Google-autofilled name so canProceed() sees it
+  useEffect(() => {
+    if (!value.name && initialName) {
+      onChange({ ...value, name: initialName })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   return (
     <div className="space-y-5">

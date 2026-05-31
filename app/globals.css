@@ -151,6 +151,7 @@
   height: 300px;
   border-radius: 50%;
   overflow: hidden;
+  clip-path: circle(50%);
   position: relative;
   flex-shrink: 0;
 }

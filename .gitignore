@@ -58,3 +58,5 @@ otp-sent.png
 # AI tooling
 .superpowers/
 docs/superpowers/
+x_credentials.env
+x_credentials.env

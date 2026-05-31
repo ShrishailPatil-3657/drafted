@@ -143,3 +143,130 @@ export function streamVoicePreview(answers: VoiceAnswers) {
     prompt,
   })
 }
+
+export function buildVoiceRefinePrompt(
+  currentPost: string,
+  answers: VoiceAnswers
+): { system: string; prompt: string } {
+  const step3 = answers.step3
+  const step4 = answers.step4
+
+  const neverSayLine = step3
+    ? `Never use: ${[...step3.never_say, step3.never_say_other].filter(Boolean).join(', ')}.`
+    : ''
+  const lengthLine = step4?.post_length
+    ? `Post length: ${step4.post_length === 'concise' ? 'under 150 words' : step4.post_length === 'standard' ? '150–300 words' : '300+ words'}.`
+    : ''
+
+  const rawPostsSample =
+    step4?.raw_posts && step4.raw_posts.filter(Boolean).length > 0
+      ? `\n\nFounder's actual writing samples:\n${step4.raw_posts
+          .filter(Boolean)
+          .slice(0, 2)
+          .map((p, i) => `Post ${i + 1}:\n${p}`)
+          .join('\n\n')}`
+      : ''
+
+  const wordCountRule =
+    step4?.post_length === 'concise'
+      ? 'under 150 words'
+      : step4?.post_length === 'long-form'
+        ? '300–500 words'
+        : '150–300 words'
+
+  const system = `You are editing an existing LinkedIn post. Do not rewrite it from scratch.
+
+Rules:
+- Preserve the core idea, specific details, and the founder's voice
+- Remove any banned language or phrases
+- Adjust length to ${wordCountRule}${rawPostsSample ? '\n- Adjust style to match the writing samples' : ''}
+- No hashtags unless present in the original
+- Output the edited post text only — no commentary, no label, no explanation`
+
+  const constraintParts = [neverSayLine, lengthLine].filter(Boolean)
+
+  const prompt = `Edit this LinkedIn post.
+
+Current post:
+${currentPost}
+
+Constraints to apply:
+${constraintParts.length > 0 ? constraintParts.join('\n') : 'Refine for clarity and voice.'}${rawPostsSample}`
+
+  return { system, prompt }
+}
+
+export function streamVoiceRefine(currentPost: string, answers: VoiceAnswers) {
+  const { system, prompt } = buildVoiceRefinePrompt(currentPost, answers)
+  return streamText({
+    model: groq(MODEL),
+    system,
+    prompt,
+  })
+}
+
+const REACTIVE_SYSTEM = `You are an AI listening to a founder describe themselves during onboarding.
+Based on what they've shared, respond with a single short line (under 12 words) that acknowledges what they just told you — like a smart, attentive colleague.
+
+Rules:
+- First person ("I'll", "I know", "Got it")
+- Reference their actual name, company, role, or choices where possible
+- Never say: "Great", "Excellent", "Amazing", "perfect", or any filler praise
+- No exclamation marks
+- Natural, direct, human
+- Under 12 words strictly
+- Output only the line — no quotes, no label`
+
+export async function generateReactiveMessage(
+  step: number,
+  answers: VoiceAnswers
+): Promise<string> {
+  const step0 = answers.step0
+  const step1 = answers.step1
+  const step2 = answers.step2
+  const step3 = answers.step3
+
+  let context = ''
+  if (step === 0) {
+    const parts = [
+      step0?.name && `Name: ${step0.name}`,
+      step0?.role && `Role: ${step0.role}`,
+      step0?.company && `Company: ${step0.company}`,
+      step0?.description && `About: ${step0.description}`,
+    ].filter(Boolean)
+    context = parts.length > 0 ? parts.join('\n') : 'No info yet.'
+  } else if (step === 1) {
+    const parts = [
+      step0?.name && `Founder: ${step0.name}`,
+      step1?.audience?.length && `Audience: ${step1.audience.join(', ')}`,
+      step1?.goal && `Goal: ${step1.goal}`,
+    ].filter(Boolean)
+    context = parts.join('\n') || 'Moving to audience and goal step.'
+  } else if (step === 2) {
+    const parts = [
+      step0?.name && `Founder: ${step0.name}`,
+      step0?.role && `Role: ${step0.role}`,
+      step2?.voice_text && `Voice description: "${step2.voice_text}"`,
+      step2?.style_descriptors?.length && `Style: ${step2.style_descriptors.join(', ')}`,
+    ].filter(Boolean)
+    context = parts.join('\n') || 'Describing their voice.'
+  } else if (step === 3) {
+    const neverSay = step3?.never_say ?? []
+    const parts = [
+      step0?.name && `Founder: ${step0.name}`,
+      neverSay.length > 0 && `Patterns to avoid: ${neverSay.join(', ')}`,
+      step3?.never_say_other && `Also avoid: ${step3.never_say_other}`,
+    ].filter(Boolean)
+    context = parts.join('\n') || 'Choosing red lines.'
+  } else {
+    context = `Founder: ${step0?.name ?? 'them'}. All steps complete. Post is being generated.`
+  }
+
+  const { text } = await generateText({
+    model: groq(MODEL),
+    system: REACTIVE_SYSTEM,
+    prompt: `Step ${step} context:\n${context}\n\nRespond with one short line acknowledging this.`,
+  })
+
+  return text.trim()
+}
