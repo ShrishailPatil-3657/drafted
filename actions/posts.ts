@@ -23,6 +23,14 @@ type ActionResult<T = undefined> =
   | (T extends undefined ? { success: true } : { success: true; data: T })
   | { success: false; error: string }
 
+/** Pull the object path out of a Supabase public storage URL. */
+function extractStoragePath(url: string, bucket: string): string | null {
+  const marker = `/object/public/${bucket}/`
+  const idx = url.indexOf(marker)
+  if (idx === -1) return null
+  return url.slice(idx + marker.length)
+}
+
 async function authed() {
   await cookies()
   const supabase = await createClient()
@@ -281,6 +289,17 @@ export async function publishPost(input: {
       image,
       mentions,
     })
+
+    // Delete the image from Supabase Storage now that LinkedIn has it.
+    // Do this before updating the row so we can null out media fields atomically.
+    if (post?.media_url) {
+      const storagePath = extractStoragePath(post.media_url, 'post-media')
+      if (storagePath) {
+        const { error: rmErr } = await supabase.storage.from('post-media').remove([storagePath])
+        if (rmErr) console.error('[publishPost] storage delete', rmErr)
+      }
+    }
+
     const { error } = await supabase
       .from('posts')
       .update({
@@ -288,6 +307,8 @@ export async function publishPost(input: {
         status: 'published',
         published_at: new Date().toISOString(),
         linkedin_post_urn: urn || null,
+        media_url: null,
+        media_type: null,
       })
       .eq('id', input.id)
       .eq('user_id', user.id)
