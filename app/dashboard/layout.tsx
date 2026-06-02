@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server"
 import { AppSidebar } from "@/components/app-sidebar"
 import { SiteHeader } from "@/components/site-header"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
+import { PostHogIdentify } from "@/components/drafted/posthog-identify"
 
 /**
  * The shared app shell — sidebar + header — for every page under /dashboard.
@@ -28,6 +29,12 @@ export default async function DashboardLayout({
   if (!profile?.onboarding_completed) redirect("/onboarding")
 
   return (
+    <>
+    <PostHogIdentify
+      userId={user.id}
+      email={user.email}
+      name={profile?.full_name}
+    />
     <SidebarProvider
       style={
         {
@@ -49,5 +56,6 @@ export default async function DashboardLayout({
         {children}
       </SidebarInset>
     </SidebarProvider>
+    </>
   )
 }

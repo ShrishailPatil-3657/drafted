@@ -10,6 +10,7 @@ import { Editor, type EditorMedia } from "./editor"
 import type { TagCandidate } from "./tag-panel"
 import { uploadPostImage } from "@/lib/create/upload"
 import type { PostAngle } from "@/lib/create/angles"
+import { useAnalytics } from "@/hooks/use-analytics"
 import {
   detectPostMentions,
   generateFollowup,
@@ -43,6 +44,7 @@ export function CreatePostFlow({
   hasVoiceProfile: boolean
 }) {
   const router = useRouter()
+  const { capture } = useAnalytics()
   const [stage, setStage] = React.useState<Stage>("compose")
   const [mode, setMode] = React.useState<Mode>("voice")
 
@@ -86,6 +88,7 @@ export function CreatePostFlow({
   }
 
   async function onGenerate() {
+    capture({ event: "post_compose_started", angle, mode })
     setBusy(true)
     setError(null)
     const res = await generateFollowup({ idea, angle })
@@ -102,6 +105,12 @@ export function CreatePostFlow({
 
   async function onPickVariation(i: number) {
     const picked = variations[i] ?? ""
+    capture({
+      event: "post_variation_selected",
+      angle,
+      variation_index: i,
+      word_count: picked.split(/\s+/).filter(Boolean).length,
+    })
     setActiveVariation(i)
     setContent(picked)
     setMentions([])
@@ -153,6 +162,7 @@ export function CreatePostFlow({
   }, [content, stage, postId, angle, idea, media])
 
   async function onRefine(instruction: string) {
+    capture({ event: "post_refined", instruction })
     setRefining(true)
     setError(null)
     const res = await refinePost({ content, instruction })
@@ -167,6 +177,7 @@ export function CreatePostFlow({
     const res = await uploadPostImage(file)
     setUploadingMedia(false)
     if ("url" in res) {
+      capture({ event: "post_image_uploaded", file_type: file.type })
       const m: EditorMedia = { url: res.url, type: "image" }
       setMedia(m)
       if (postId) await saveDraft({ id: postId, content, angle, sourceIdea: idea, mediaUrl: m.url, mediaType: m.type })
@@ -176,6 +187,7 @@ export function CreatePostFlow({
   }
 
   function onRemoveMedia() {
+    capture({ event: "post_image_removed" })
     setMedia(null)
     if (postId) void saveDraft({ id: postId, content, angle, sourceIdea: idea, mediaUrl: null, mediaType: null })
   }
@@ -187,6 +199,7 @@ export function CreatePostFlow({
 
   function onAddMention(c: TagCandidate) {
     if (mentions.some((m) => m.urn === c.urn)) return
+    capture({ event: "post_mention_added", entity_type: c.urn.includes(":organization:") ? "organization" : "person" })
     // The tagged name must appear in the text for LinkedIn to anchor the tag.
     const nextContent = content.includes(c.name) ? content : `${content}\n\n${c.name}`
     const next = [...mentions, { name: c.name, urn: c.urn }]
@@ -212,6 +225,11 @@ export function CreatePostFlow({
       mediaType: media?.type ?? null,
     })
     if (res.success) {
+      capture({
+        event: "post_draft_saved",
+        angle,
+        word_count: content.split(/\s+/).filter(Boolean).length,
+      })
       setPostId(res.data.post.id)
       setAutosave("saved")
     } else setError(res.error)
@@ -224,6 +242,12 @@ export function CreatePostFlow({
     const res = await schedulePost({ id: postId, content, scheduledFor: whenIso })
     setScheduling(false)
     if (res.success) {
+      capture({
+        event: "post_scheduled",
+        angle,
+        word_count: content.split(/\s+/).filter(Boolean).length,
+        has_image: Boolean(media),
+      })
       setDoneKind("scheduled")
       setStage("done")
     } else setError(res.error)
@@ -236,6 +260,13 @@ export function CreatePostFlow({
     const res = await publishPost({ id: postId, content })
     setPublishing(false)
     if (res.success) {
+      capture({
+        event: "post_published",
+        angle,
+        word_count: content.split(/\s+/).filter(Boolean).length,
+        has_image: Boolean(media),
+        has_mentions: mentions.length > 0,
+      })
       setDoneKind("published")
       setStage("done")
     } else setError(res.error)
@@ -320,8 +351,14 @@ export function CreatePostFlow({
           question={followupQuestion}
           answer={followupAnswer}
           setAnswer={setFollowupAnswer}
-          onContinue={() => runVariations(followupAnswer)}
-          onSkip={() => runVariations("")}
+          onContinue={() => {
+            capture({ event: "post_followup_completed", angle })
+            runVariations(followupAnswer)
+          }}
+          onSkip={() => {
+            capture({ event: "post_followup_skipped", angle })
+            runVariations("")
+          }}
           onBack={() => setStage("compose")}
           generating={busy}
         />
@@ -331,11 +368,15 @@ export function CreatePostFlow({
         <Variations
           variations={variations}
           onSelect={onPickVariation}
-          onRegenerate={(notes) => runVariations(followupAnswer, notes, variations)}
+          onRegenerate={(notes) => {
+            capture({ event: "post_variations_regenerated", angle })
+            runVariations(followupAnswer, notes, variations)
+          }}
           onBack={() => setStage("compose")}
-          onDislike={(i, reason) =>
+          onDislike={(i, reason) => {
+            capture({ event: "post_variation_disliked", angle, reason: reason ?? "no_reason" })
             recordDislike({ variationText: variations[i] ?? "", angle, idea, reason })
-          }
+          }}
           regenerating={busy}
         />
       )}

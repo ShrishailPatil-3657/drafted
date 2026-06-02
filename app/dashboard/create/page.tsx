@@ -22,12 +22,18 @@ export default async function CreatePostPage() {
     ? `${vp.founder.role}${vp.company?.name ? ` at ${vp.company.name}` : ""}`
     : "Founder"
 
+  // Prefer LinkedIn's authoritative name + photo when available — that's what
+  // the preview should look like from the reader's side.
+  const displayName =
+    connection.name ?? profile?.full_name ?? user.email?.split("@")[0] ?? "You"
+  const avatarUrl = connection.picture ?? profile?.avatar_url ?? null
+
   return (
     <CreatePostFlow
       author={{
-        name: profile?.full_name ?? user.email?.split("@")[0] ?? "You",
+        name: displayName,
         headline,
-        avatarUrl: profile?.avatar_url,
+        avatarUrl,
       }}
       linkedinConnected={connection.connected}
       hasVoiceProfile={Boolean(vp)}

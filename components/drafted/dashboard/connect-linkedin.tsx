@@ -1,6 +1,7 @@
 "use client"
 
 import { ArrowRight, Lock } from "lucide-react"
+import { useAnalytics } from "@/hooks/use-analytics"
 
 // Brand glyph (lucide dropped brand icons upstream). LinkedIn mark, inherits
 // currentColor so it sits correctly on both the ink button and the badge.
@@ -36,11 +37,14 @@ export function ConnectLinkedInOverlay({
   headline?: string
   sub?: string
 }) {
+  const { capture } = useAnalytics()
+
   if (variant === "compact") {
     return (
       <div className="absolute inset-0 z-10 grid place-items-center rounded-2xl bg-background/50 backdrop-blur-md">
         <a
           href={CONNECT_HREF}
+          onClick={() => capture({ event: "linkedin_connect_clicked", source: "compact_overlay" })}
           className="group inline-flex items-center gap-2 rounded-full border border-border bg-background/80 py-2 pl-3 pr-2 text-sm font-medium text-foreground shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.98]"
         >
           <Lock className="size-3.5 text-muted-foreground" />
@@ -63,6 +67,7 @@ export function ConnectLinkedInOverlay({
         <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground/75">{sub}</p>
         <a
           href={CONNECT_HREF}
+          onClick={() => capture({ event: "linkedin_connect_clicked", source: "full_overlay" })}
           className="group mt-4 inline-flex items-center gap-2 rounded-full bg-foreground py-2.5 pl-4 pr-2.5 text-sm font-semibold text-background transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.98]"
         >
           <LinkedInGlyph className="size-4" />
