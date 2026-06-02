@@ -1,0 +1,398 @@
+"use client"
+
+import * as React from "react"
+import { useRouter } from "next/navigation"
+import { Check, X } from "lucide-react"
+import { Composer } from "./composer"
+import { Followup } from "./followup"
+import { Variations } from "./variations"
+import { Editor, type EditorMedia } from "./editor"
+import type { TagCandidate } from "./tag-panel"
+import { uploadPostImage } from "@/lib/create/upload"
+import type { PostAngle } from "@/lib/create/angles"
+import {
+  detectPostMentions,
+  generateFollowup,
+  generateVariations,
+  publishPost,
+  recordDislike,
+  refinePost,
+  saveDraft,
+  schedulePost,
+  searchMentions,
+  type PostMention,
+} from "@/actions/posts"
+
+type Stage = "compose" | "followup" | "variations" | "editor" | "done"
+type Mode = "voice" | "text"
+
+const STEPS: { key: Stage; label: string }[] = [
+  { key: "compose", label: "Compose" },
+  { key: "followup", label: "Hook" },
+  { key: "variations", label: "Pick" },
+  { key: "editor", label: "Polish" },
+]
+
+export function CreatePostFlow({
+  author,
+  linkedinConnected,
+  hasVoiceProfile,
+}: {
+  author: { name: string; headline: string; avatarUrl?: string | null }
+  linkedinConnected: boolean
+  hasVoiceProfile: boolean
+}) {
+  const router = useRouter()
+  const [stage, setStage] = React.useState<Stage>("compose")
+  const [mode, setMode] = React.useState<Mode>("voice")
+
+  const [idea, setIdea] = React.useState("")
+  const [angle, setAngle] = React.useState<PostAngle>("raw")
+  const [followupQuestion, setFollowupQuestion] = React.useState("")
+  const [followupAnswer, setFollowupAnswer] = React.useState("")
+  const [variations, setVariations] = React.useState<string[]>([])
+  const [activeVariation, setActiveVariation] = React.useState(0)
+  const [content, setContent] = React.useState("")
+  const [postId, setPostId] = React.useState<string | undefined>()
+  const [media, setMedia] = React.useState<EditorMedia>(null)
+  const [uploadingMedia, setUploadingMedia] = React.useState(false)
+  const [mentions, setMentions] = React.useState<PostMention[]>([])
+  const [detectedNames, setDetectedNames] = React.useState<string[]>([])
+
+  const [busy, setBusy] = React.useState(false)
+  const [refining, setRefining] = React.useState(false)
+  const [publishing, setPublishing] = React.useState(false)
+  const [scheduling, setScheduling] = React.useState(false)
+  const [autosave, setAutosave] = React.useState<"idle" | "saving" | "saved">("idle")
+  const [error, setError] = React.useState<string | null>(null)
+  const [doneKind, setDoneKind] = React.useState<"published" | "scheduled">("published")
+
+  // ─── transitions ───
+  async function runVariations(answer: string, feedback = "", previous?: string[]) {
+    setBusy(true)
+    setError(null)
+    const res = await generateVariations({
+      idea,
+      angle,
+      followupQuestion,
+      followupAnswer: answer,
+      feedback: feedback.trim() || undefined,
+      previous: previous && previous.length ? previous : undefined,
+    })
+    setBusy(false)
+    if (!res.success) return setError(res.error)
+    setVariations(res.data.variations)
+    setStage("variations")
+  }
+
+  async function onGenerate() {
+    setBusy(true)
+    setError(null)
+    const res = await generateFollowup({ idea, angle })
+    setBusy(false)
+    if (res.success && res.data.question) {
+      setFollowupAnswer("") // fresh question gets a fresh answer
+      setFollowupQuestion(res.data.question)
+      setStage("followup")
+    } else {
+      // No follow-up available — go straight to writing.
+      await runVariations("")
+    }
+  }
+
+  async function onPickVariation(i: number) {
+    const picked = variations[i] ?? ""
+    setActiveVariation(i)
+    setContent(picked)
+    setMentions([])
+    setDetectedNames([])
+    setStage("editor")
+    setAutosave("saving")
+    const res = await saveDraft({
+      content: picked,
+      angle,
+      sourceIdea: idea,
+      followupQuestion: followupQuestion || undefined,
+      followupAnswer: followupAnswer || undefined,
+      variations,
+    })
+    if (res.success) {
+      setPostId(res.data.post.id)
+      setAutosave("saved")
+    } else {
+      setAutosave("idle")
+      setError(res.error)
+    }
+    // Surface names to offer tagging (non-blocking).
+    detectPostMentions({ content: picked }).then((r) => {
+      if (r.success) setDetectedNames(r.data.names)
+    })
+  }
+
+  // ─── editor autosave (debounced) ───
+  const firstEditorRender = React.useRef(true)
+  React.useEffect(() => {
+    if (stage !== "editor" || !postId) return
+    if (firstEditorRender.current) {
+      firstEditorRender.current = false
+      return
+    }
+    setAutosave("saving")
+    const t = setTimeout(async () => {
+      const res = await saveDraft({
+        id: postId,
+        content,
+        angle,
+        sourceIdea: idea,
+        mediaUrl: media?.url ?? null,
+        mediaType: media?.type ?? null,
+      })
+      setAutosave(res.success ? "saved" : "idle")
+    }, 1200)
+    return () => clearTimeout(t)
+  }, [content, stage, postId, angle, idea, media])
+
+  async function onRefine(instruction: string) {
+    setRefining(true)
+    setError(null)
+    const res = await refinePost({ content, instruction })
+    setRefining(false)
+    if (res.success) setContent(res.data.content)
+    else setError(res.error)
+  }
+
+  async function onAddImage(file: File) {
+    setUploadingMedia(true)
+    setError(null)
+    const res = await uploadPostImage(file)
+    setUploadingMedia(false)
+    if ("url" in res) {
+      const m: EditorMedia = { url: res.url, type: "image" }
+      setMedia(m)
+      if (postId) await saveDraft({ id: postId, content, angle, sourceIdea: idea, mediaUrl: m.url, mediaType: m.type })
+    } else {
+      setError(res.error)
+    }
+  }
+
+  function onRemoveMedia() {
+    setMedia(null)
+    if (postId) void saveDraft({ id: postId, content, angle, sourceIdea: idea, mediaUrl: null, mediaType: null })
+  }
+
+  async function onSearchMention(query: string) {
+    const res = await searchMentions({ query })
+    return res.success ? { candidates: res.data.candidates } : { error: res.error }
+  }
+
+  function onAddMention(c: TagCandidate) {
+    if (mentions.some((m) => m.urn === c.urn)) return
+    // The tagged name must appear in the text for LinkedIn to anchor the tag.
+    const nextContent = content.includes(c.name) ? content : `${content}\n\n${c.name}`
+    const next = [...mentions, { name: c.name, urn: c.urn }]
+    setMentions(next)
+    if (nextContent !== content) setContent(nextContent)
+    if (postId) void saveDraft({ id: postId, content: nextContent, mentions: next })
+  }
+
+  function onRemoveMention(urn: string) {
+    const next = mentions.filter((m) => m.urn !== urn)
+    setMentions(next)
+    if (postId) void saveDraft({ id: postId, mentions: next })
+  }
+
+  async function onSaveDraft() {
+    setAutosave("saving")
+    const res = await saveDraft({
+      id: postId,
+      content,
+      angle,
+      sourceIdea: idea,
+      mediaUrl: media?.url ?? null,
+      mediaType: media?.type ?? null,
+    })
+    if (res.success) {
+      setPostId(res.data.post.id)
+      setAutosave("saved")
+    } else setError(res.error)
+  }
+
+  async function onSchedule(whenIso: string) {
+    if (!postId) return
+    setScheduling(true)
+    setError(null)
+    const res = await schedulePost({ id: postId, content, scheduledFor: whenIso })
+    setScheduling(false)
+    if (res.success) {
+      setDoneKind("scheduled")
+      setStage("done")
+    } else setError(res.error)
+  }
+
+  async function onPublish() {
+    if (!postId) return
+    setPublishing(true)
+    setError(null)
+    const res = await publishPost({ id: postId, content })
+    setPublishing(false)
+    if (res.success) {
+      setDoneKind("published")
+      setStage("done")
+    } else setError(res.error)
+  }
+
+  function reset() {
+    setStage("compose")
+    setIdea("")
+    setAngle("raw")
+    setFollowupQuestion("")
+    setFollowupAnswer("")
+    setVariations([])
+    setContent("")
+    setPostId(undefined)
+    setMedia(null)
+    setUploadingMedia(false)
+    setMentions([])
+    setDetectedNames([])
+    setAutosave("idle")
+    firstEditorRender.current = true
+  }
+
+  const activeStepIndex = STEPS.findIndex((s) => s.key === stage)
+
+  return (
+    <div className="mx-auto w-full max-w-4xl px-4 py-8 lg:py-10">
+      <header className="mb-6">
+        <h1 className="font-display text-2xl font-semibold tracking-tight">Create a post</h1>
+        <p className="mt-1 text-sm text-muted-foreground">Talk it out. We&rsquo;ll write it in your voice.</p>
+      </header>
+
+      {/* stepper */}
+      {stage !== "done" && (
+        <div className="mb-5 flex items-center gap-2">
+          {STEPS.map((s, i) => (
+            <React.Fragment key={s.key}>
+              <span className={`text-xs font-medium ${i <= activeStepIndex ? "text-foreground" : "text-muted-foreground/50"}`}>
+                {s.label}
+              </span>
+              {i < STEPS.length - 1 && (
+                <span className={`h-px w-6 ${i < activeStepIndex ? "bg-foreground/40" : "bg-border"}`} />
+              )}
+            </React.Fragment>
+          ))}
+        </div>
+      )}
+
+      {!hasVoiceProfile && stage === "compose" && (
+        <div className="mb-4 rounded-xl border border-border bg-card/50 px-4 py-3 text-sm text-muted-foreground">
+          You haven&rsquo;t set up your voice profile yet, so posts will sound generic.{" "}
+          <a href="/dashboard/voice" className="font-medium text-foreground underline underline-offset-4">
+            Set up your voice
+          </a>{" "}
+          for posts that sound like you.
+        </div>
+      )}
+
+      {error && (
+        <div className="mb-4 flex items-center gap-2 rounded-xl border border-border bg-card/50 px-4 py-3 text-sm">
+          <span className="flex-1">{error}</span>
+          <button onClick={() => setError(null)} className="text-muted-foreground hover:text-foreground" aria-label="Dismiss">
+            <X className="size-4" />
+          </button>
+        </div>
+      )}
+
+      {stage === "compose" && (
+        <Composer
+          idea={idea}
+          setIdea={setIdea}
+          angle={angle}
+          setAngle={setAngle}
+          mode={mode}
+          setMode={setMode}
+          onGenerate={onGenerate}
+          generating={busy}
+        />
+      )}
+
+      {stage === "followup" && (
+        <Followup
+          question={followupQuestion}
+          answer={followupAnswer}
+          setAnswer={setFollowupAnswer}
+          onContinue={() => runVariations(followupAnswer)}
+          onSkip={() => runVariations("")}
+          onBack={() => setStage("compose")}
+          generating={busy}
+        />
+      )}
+
+      {stage === "variations" && (
+        <Variations
+          variations={variations}
+          onSelect={onPickVariation}
+          onRegenerate={(notes) => runVariations(followupAnswer, notes, variations)}
+          onBack={() => setStage("compose")}
+          onDislike={(i, reason) =>
+            recordDislike({ variationText: variations[i] ?? "", angle, idea, reason })
+          }
+          regenerating={busy}
+        />
+      )}
+
+      {stage === "editor" && (
+        <Editor
+          content={content}
+          setContent={setContent}
+          variations={variations}
+          activeVariation={activeVariation}
+          onSelectVariation={(i) => {
+            setActiveVariation(i)
+            setContent(variations[i] ?? "")
+          }}
+          author={author}
+          media={media}
+          onAddImage={onAddImage}
+          onRemoveMedia={onRemoveMedia}
+          uploadingMedia={uploadingMedia}
+          mentions={mentions}
+          detectedNames={detectedNames}
+          onSearchMention={onSearchMention}
+          onAddMention={onAddMention}
+          onRemoveMention={onRemoveMention}
+          linkedinConnected={linkedinConnected}
+          autosave={autosave}
+          refining={refining}
+          onRefine={onRefine}
+          onSaveDraft={onSaveDraft}
+          onSchedule={onSchedule}
+          onPublish={onPublish}
+          publishing={publishing}
+          scheduling={scheduling}
+        />
+      )}
+
+      {stage === "done" && (
+        <div className="rounded-2xl border border-signal/30 bg-signal-muted p-8 text-center">
+          <div className="mx-auto grid size-12 place-items-center rounded-full bg-signal/15 text-signal">
+            <Check className="size-6" />
+          </div>
+          <h2 className="mt-4 font-display text-xl font-semibold tracking-tight">
+            {doneKind === "published" ? "Published. It's live on LinkedIn." : "Scheduled. It'll go out on time."}
+          </h2>
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            {doneKind === "published" ? "Nice work showing up." : "One less thing to think about."}
+          </p>
+          <div className="mt-6 flex justify-center gap-3">
+            <button onClick={reset} className="rounded-full bg-foreground px-5 py-2.5 text-sm font-semibold text-background">
+              Write another
+            </button>
+            <button onClick={() => router.push("/dashboard")} className="rounded-full border border-border px-5 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
+              Back to dashboard
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

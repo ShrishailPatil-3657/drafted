@@ -1,6 +1,7 @@
 import { createGroq } from '@ai-sdk/groq'
 import { generateText, streamText } from 'ai'
-import type { VoiceAnswers } from '@/types/voice'
+import type { VoiceAnswers, GeneratedVoiceProfile } from '@/types/voice'
+import { angleInstruction } from '@/lib/create/angles'
 
 const groq = createGroq({
   apiKey: process.env.GROQ_API_KEY,
@@ -216,6 +217,136 @@ Rules:
 - Natural, direct, human
 - Under 12 words strictly
 - Output only the line — no quotes, no label`
+
+// ─── Create Post: voice-aware generation + draw-out follow-up ────────────────
+
+const GLOBAL_BANNED =
+  'game-changer, powerful, seamless, leverage, synergy, excited to share, thrilled to announce, revolutionary, best-in-class, cutting-edge, robust, holistic, empower, supercharge, unlock, journey, ecosystem, paradigm, disruptive'
+
+/** System prompt that pins the model to the founder's saved voice profile. */
+export function buildVoiceSystemPrompt(profile: GeneratedVoiceProfile | null): string {
+  if (!profile) {
+    return `You are a ghostwriter for a B2B founder on LinkedIn. Write in a direct, human, founder-to-founder voice. No corporate speak, no clichés. Never use: ${GLOBAL_BANNED}. Output the post text only, no labels or commentary.`
+  }
+  const v = profile.voice
+  const lengthRule =
+    v.post_length === 'concise' ? 'under 150 words' : v.post_length === 'long-form' ? '300–500 words' : '150–300 words'
+  const lines = [
+    `You are a ghostwriter for ${profile.founder.name || 'a founder'}${profile.founder.role ? `, ${profile.founder.role}` : ''}${profile.company.name ? ` at ${profile.company.name}` : ''}. Write LinkedIn posts in their exact voice — not polished, not generic, not template-like.`,
+    v.style_descriptors?.length ? `Voice: ${v.style_descriptors.join(', ')}.` : '',
+    v.voice_text ? `In their own words: "${v.voice_text}"` : '',
+    v.audience?.length ? `Audience: ${v.audience.join(', ')}.` : '',
+    v.goal ? `What their content is for: ${v.goal}.` : '',
+    profile.prompt_context ? `Context: ${profile.prompt_context}` : '',
+    '',
+    'Rules:',
+    `- ${lengthRule}, strictly`,
+    '- Sound like a real founder talking to other founders, not a marketer',
+    '- No hashtags unless they use them in their own writing',
+    `- Never use: ${[...(v.never_say ?? []), GLOBAL_BANNED].filter(Boolean).join(', ')}`,
+    '- No em dashes; use periods or commas',
+    '- Output the post text only — no title, no label, no explanation',
+  ].filter(Boolean)
+  return lines.join('\n')
+}
+
+/** One sharp draw-out question to surface the hook before writing. */
+export async function generateFollowupQuestion(input: {
+  idea: string
+  angle: string
+  profile: GeneratedVoiceProfile | null
+}): Promise<string> {
+  const { text } = await generateText({
+    model: groq(MODEL),
+    system:
+      'You are a sharp LinkedIn ghostwriter. The most specific moment is almost always the best hook. Ask ONE short question (under 20 words) that pulls out the most vivid, specific detail of the founder\'s idea. Output only the question, no preamble.',
+    prompt: `Angle: ${input.angle}\nTheir idea: "${input.idea}"\n\nAsk the one question that finds the hook.`,
+  })
+  return text.trim().replace(/^["']|["']$/g, '')
+}
+
+/** Generate 3 distinctly different posts on the same idea, in the founder's voice. */
+export async function generatePostVariations(input: {
+  idea: string
+  angle: string
+  followupQuestion?: string
+  followupAnswer?: string
+  /** Founder's notes on what to change about the earlier drafts. */
+  feedback?: string
+  /** The earlier drafts, so the model improves instead of repeating them. */
+  previous?: string[]
+  profile: GeneratedVoiceProfile | null
+}): Promise<string[]> {
+  const detail =
+    input.followupAnswer && input.followupAnswer.trim()
+      ? `\nKey detail to build the hook around${input.followupQuestion ? ` (answer to "${input.followupQuestion}")` : ''}: ${input.followupAnswer}`
+      : ''
+
+  const revision =
+    input.feedback && input.feedback.trim()
+      ? `\n\nThe founder reviewed the earlier drafts and wants these changes: ${input.feedback.trim()}${
+          input.previous && input.previous.length
+            ? `\n\nEarlier drafts (improve on these, do not repeat them):\n${input.previous.map((p, i) => `Draft ${i + 1}:\n${p}`).join('\n\n')}`
+            : ''
+        }\nApply the requested changes to all 3 new drafts.`
+      : ''
+
+  const prompt = `Write 3 distinctly different LinkedIn posts about this idea. Each must use a different hook and a different structure, so the founder can choose the one that sounds most like them.
+
+Angle: ${angleInstruction(input.angle)}
+Their idea: ${input.idea}${detail}${revision}
+
+Separate the 3 posts with a line containing only: <<<POST>>>
+Output only the 3 posts and the separators. No numbering, no labels, no commentary.`
+
+  const { text } = await generateText({
+    model: groq(MODEL),
+    system: buildVoiceSystemPrompt(input.profile),
+    prompt,
+  })
+
+  const parts = text
+    .split(/<<<\s*POST\s*>>>/i)
+    .map((p) => p.trim())
+    .filter(Boolean)
+
+  // Fall back to the whole output if the model ignored the delimiter.
+  const variations = parts.length >= 2 ? parts : [text.trim()]
+  return variations.slice(0, 3)
+}
+
+/** Pull proper names of specific people / companies mentioned in a post. */
+export async function detectMentions(content: string): Promise<string[]> {
+  if (!content.trim()) return []
+  const { text } = await generateText({
+    model: groq(MODEL),
+    system:
+      'Extract the proper names of specific people or companies/organizations explicitly named in the post. Return ONLY a comma-separated list of those names. No titles, no roles, no generic words, no commentary. If none, return exactly: none',
+    prompt: content,
+  })
+  const t = text.trim()
+  if (/^none/i.test(t)) return []
+  return Array.from(new Set(t.split(',').map((s) => s.trim()).filter(Boolean))).slice(0, 8)
+}
+
+/** Edit an existing post per a short instruction, keeping voice + specifics. */
+export async function refinePostText(input: {
+  content: string
+  instruction: string
+  profile: GeneratedVoiceProfile | null
+}): Promise<string> {
+  const { text } = await generateText({
+    model: groq(MODEL),
+    system: `${buildVoiceSystemPrompt(input.profile)}
+
+You are editing an existing post, not rewriting it from scratch. Preserve the core idea, the specific details, and the founder's voice. Output only the edited post text.`,
+    prompt: `Edit this post: ${input.instruction}
+
+Post:
+${input.content}`,
+  })
+  return text.trim()
+}
 
 export async function generateReactiveMessage(
   step: number,
