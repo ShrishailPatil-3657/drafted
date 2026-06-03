@@ -1,4 +1,4 @@
-# Drafted — CLAUDE.md
+# Drafted OS — CLAUDE.md
 
 > Read this before touching anything. This is the source of truth for every build decision, architecture pattern, quality bar, and convention in this codebase. When in doubt about any decision — code, copy, design, or feature — come back here first.
 
@@ -6,11 +6,11 @@
 
 ## 01 · What We're Building
 
-**Drafted** is an AI content engine for B2B founders. It writes LinkedIn posts in the founder's exact voice — so they show up consistently, build an audience, and generate inbound leads without spending hours writing.
+**Drafted OS** (product name; the repo/code namespace stays "Drafted"/`drafted`) is an AI content engine for B2B founders. It writes LinkedIn posts in the founder's exact voice — so they show up consistently, build an audience, and generate inbound leads without spending hours writing.
 
 **Core loop:** Take a founder's raw ideas → build a persistent AI voice profile → generate polished, voice-accurate LinkedIn posts → schedule them → measure what lands → feed data back → improve compoundingly.
 
-**The one-liner:** Drafted is the AI content engine that writes your LinkedIn posts in your exact voice — so you show up consistently, build your audience, and generate inbound leads without spending hours writing.
+**The one-liner:** Drafted OS is the AI content engine that writes your LinkedIn posts in your exact voice — so you show up consistently, build your audience, and generate inbound leads without spending hours writing.
 
 **30-day goal:** Working product, 10 paying customers, $2,000–$5,000 MRR.
 

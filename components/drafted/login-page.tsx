@@ -264,7 +264,7 @@ function BrandPanel() {
                 className="text-[11px] mt-0.5"
                 style={{ color: "oklch(0.45 0.008 240)" }}
               >
-                Founder at Drafted
+                Founder at Drafted OS
               </p>
             </div>
           </div>
@@ -298,7 +298,7 @@ function BrandPanel() {
         className="relative text-xs"
         style={{ color: "oklch(0.32 0.006 240)" }}
       >
-        Drafted
+        Drafted OS
       </p>
     </div>
   )
@@ -373,7 +373,7 @@ export function LoginPage() {
           <div className="mb-10">
             <Image
               src="/drafted-icon-text-light.png"
-              alt="Drafted"
+              alt="Drafted OS"
               width={130}
               height={39}
               className="object-contain"
@@ -399,7 +399,7 @@ export function LoginPage() {
                         Get started
                       </p>
                       <h1 className="font-display text-[1.75rem] font-semibold text-zinc-900 tracking-tight leading-[1.2]">
-                        Welcome to Drafted.
+                        Welcome to Drafted OS.
                       </h1>
                       <p className="text-zinc-500 text-sm leading-relaxed mt-2">
                         Sign in or create your account.

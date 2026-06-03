@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono, Bricolage_Grotesque } from "next/font/google";
+import { ThemeProvider } from "next-themes";
 import { PostHogProvider } from "@/components/drafted/posthog-provider";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -20,7 +22,7 @@ const bricolage = Bricolage_Grotesque({
 });
 
 export const metadata: Metadata = {
-  title: "Drafted — AI content engine for B2B founders",
+  title: "Drafted OS · AI content engine for B2B founders",
   description:
     "Write LinkedIn posts in your exact voice. Show up consistently, build your audience, and generate inbound leads without spending hours writing.",
 };
@@ -34,9 +36,14 @@ export default function RootLayout({
     <html
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} ${bricolage.variable} h-full antialiased`}
+      suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col">
-        <PostHogProvider>{children}</PostHogProvider>
+        <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
+          <TooltipProvider>
+            <PostHogProvider>{children}</PostHogProvider>
+          </TooltipProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

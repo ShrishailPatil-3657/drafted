@@ -14,6 +14,135 @@ export type Database = {
   }
   public: {
     Tables: {
+      generation_feedback: {
+        Row: {
+          angle: string | null
+          created_at: string
+          id: string
+          idea: string | null
+          reason: string | null
+          user_id: string
+          variation_text: string
+        }
+        Insert: {
+          angle?: string | null
+          created_at?: string
+          id?: string
+          idea?: string | null
+          reason?: string | null
+          user_id: string
+          variation_text: string
+        }
+        Update: {
+          angle?: string | null
+          created_at?: string
+          id?: string
+          idea?: string | null
+          reason?: string | null
+          user_id?: string
+          variation_text?: string
+        }
+        Relationships: []
+      }
+      linkedin_connections: {
+        Row: {
+          access_token: string
+          connected_at: string
+          email: string | null
+          expires_at: string | null
+          linkedin_sub: string
+          name: string | null
+          picture: string | null
+          scope: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          access_token: string
+          connected_at?: string
+          email?: string | null
+          expires_at?: string | null
+          linkedin_sub: string
+          name?: string | null
+          picture?: string | null
+          scope?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          access_token?: string
+          connected_at?: string
+          email?: string | null
+          expires_at?: string | null
+          linkedin_sub?: string
+          name?: string | null
+          picture?: string | null
+          scope?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      posts: {
+        Row: {
+          angle: string | null
+          content: string
+          created_at: string
+          followup_answer: string | null
+          followup_question: string | null
+          id: string
+          linkedin_post_urn: string | null
+          media_type: string | null
+          media_url: string | null
+          mentions: Json | null
+          published_at: string | null
+          scheduled_for: string | null
+          source_idea: string | null
+          status: string
+          updated_at: string
+          user_id: string
+          variations: Json | null
+        }
+        Insert: {
+          angle?: string | null
+          content?: string
+          created_at?: string
+          followup_answer?: string | null
+          followup_question?: string | null
+          id?: string
+          linkedin_post_urn?: string | null
+          media_type?: string | null
+          media_url?: string | null
+          mentions?: Json | null
+          published_at?: string | null
+          scheduled_for?: string | null
+          source_idea?: string | null
+          status?: string
+          updated_at?: string
+          user_id: string
+          variations?: Json | null
+        }
+        Update: {
+          angle?: string | null
+          content?: string
+          created_at?: string
+          followup_answer?: string | null
+          followup_question?: string | null
+          id?: string
+          linkedin_post_urn?: string | null
+          media_type?: string | null
+          media_url?: string | null
+          mentions?: Json | null
+          published_at?: string | null
+          scheduled_for?: string | null
+          source_idea?: string | null
+          status?: string
+          updated_at?: string
+          user_id?: string
+          variations?: Json | null
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           avatar_url: string | null

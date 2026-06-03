@@ -1,0 +1,218 @@
+{
+  "voiceAccuracy": { "score": 94, "sampleSize": 8, "edited": 2 },
+  "nextMove": {
+    "id": "r1",
+    "excerpt": "LinkedIn posts don't convert because they're good. They convert because you show up every week.",
+    "stage": "review",
+    "publishesInHours": 3,
+    "queue": { "drafts": 3, "scheduledThisWeek": 7, "lastPublishedDaysAgo": 2, "pendingReview": 2 }
+  },
+  "growth": [
+    { "key": "impressions", "label": "impressions", "value": 24810, "delta": "+18%", "trend": "up" },
+    { "key": "followers", "label": "followers", "value": 1240, "delta": "+62", "trend": "up" },
+    { "key": "engagement", "label": "engagement", "value": 4.7, "suffix": "%", "delta": "+0.4", "trend": "up" },
+    { "key": "inbound", "label": "inbound", "value": 31, "delta": "+9", "trend": "up" }
+  ],
+  "recent": [
+    { "id": "rp1", "title": "The cold email that booked 11 demos in a week", "publishedDaysAgo": 5, "impressions": 6840, "engagement": 7.2, "inbound": 14, "best": true },
+    { "id": "rp2", "title": "How we got our first 100 customers without a sales team", "publishedDaysAgo": 2, "impressions": 4120, "engagement": 5.1, "inbound": 6, "best": false },
+    { "id": "rp3", "title": "The hard truth about product-market fit nobody says out loud", "publishedDaysAgo": 8, "impressions": 3470, "engagement": 4.4, "inbound": 3, "best": false }
+  ],
+  "chartData": [
+    { "date": "2026-03-02", "impressions": 820 },
+    { "date": "2026-03-03", "impressions": 380 },
+    { "date": "2026-03-04", "impressions": 1150 },
+    { "date": "2026-03-05", "impressions": 420 },
+    { "date": "2026-03-06", "impressions": 1340 },
+    { "date": "2026-03-07", "impressions": 960 },
+    { "date": "2026-03-08", "impressions": 310 },
+    { "date": "2026-03-09", "impressions": 1280 },
+    { "date": "2026-03-10", "impressions": 1050 },
+    { "date": "2026-03-11", "impressions": 490 },
+    { "date": "2026-03-12", "impressions": 1480 },
+    { "date": "2026-03-13", "impressions": 540 },
+    { "date": "2026-03-14", "impressions": 290 },
+    { "date": "2026-03-15", "impressions": 210 },
+    { "date": "2026-03-16", "impressions": 2180 },
+    { "date": "2026-03-17", "impressions": 740 },
+    { "date": "2026-03-18", "impressions": 1520 },
+    { "date": "2026-03-19", "impressions": 1260 },
+    { "date": "2026-03-20", "impressions": 1700 },
+    { "date": "2026-03-21", "impressions": 510 },
+    { "date": "2026-03-22", "impressions": 260 },
+    { "date": "2026-03-23", "impressions": 1840 },
+    { "date": "2026-03-24", "impressions": 650 },
+    { "date": "2026-03-25", "impressions": 1980 },
+    { "date": "2026-03-26", "impressions": 580 },
+    { "date": "2026-03-27", "impressions": 1920 },
+    { "date": "2026-03-28", "impressions": 440 },
+    { "date": "2026-03-29", "impressions": 240 },
+    { "date": "2026-03-30", "impressions": 2200 },
+    { "date": "2026-03-31", "impressions": 1860 },
+    { "date": "2026-04-01", "impressions": 790 },
+    { "date": "2026-04-02", "impressions": 2340 },
+    { "date": "2026-04-03", "impressions": 2120 },
+    { "date": "2026-04-04", "impressions": 510 },
+    { "date": "2026-04-05", "impressions": 280 },
+    { "date": "2026-04-06", "impressions": 3280 },
+    { "date": "2026-04-07", "impressions": 920 },
+    { "date": "2026-04-08", "impressions": 2500 },
+    { "date": "2026-04-09", "impressions": 2180 },
+    { "date": "2026-04-10", "impressions": 2720 },
+    { "date": "2026-04-11", "impressions": 660 },
+    { "date": "2026-04-12", "impressions": 340 },
+    { "date": "2026-04-13", "impressions": 2900 },
+    { "date": "2026-04-14", "impressions": 780 },
+    { "date": "2026-04-15", "impressions": 2600 },
+    { "date": "2026-04-16", "impressions": 720 },
+    { "date": "2026-04-17", "impressions": 460 },
+    { "date": "2026-04-18", "impressions": 300 },
+    { "date": "2026-04-19", "impressions": 200 },
+    { "date": "2026-04-20", "impressions": 3720 },
+    { "date": "2026-04-21", "impressions": 3040 },
+    { "date": "2026-04-22", "impressions": 980 },
+    { "date": "2026-04-23", "impressions": 3960 },
+    { "date": "2026-04-24", "impressions": 3240 },
+    { "date": "2026-04-25", "impressions": 2380 },
+    { "date": "2026-04-26", "impressions": 580 },
+    { "date": "2026-04-27", "impressions": 3380 },
+    { "date": "2026-04-28", "impressions": 1040 },
+    { "date": "2026-04-29", "impressions": 4260 },
+    { "date": "2026-04-30", "impressions": 3560 },
+    { "date": "2026-05-01", "impressions": 3740 },
+    { "date": "2026-05-02", "impressions": 880 },
+    { "date": "2026-05-03", "impressions": 460 },
+    { "date": "2026-05-04", "impressions": 4620 },
+    { "date": "2026-05-05", "impressions": 3920 },
+    { "date": "2026-05-06", "impressions": 3780 },
+    { "date": "2026-05-07", "impressions": 1160 },
+    { "date": "2026-05-08", "impressions": 5040 },
+    { "date": "2026-05-09", "impressions": 3380 },
+    { "date": "2026-05-10", "impressions": 720 },
+    { "date": "2026-05-11", "impressions": 4380 },
+    { "date": "2026-05-12", "impressions": 5280 },
+    { "date": "2026-05-13", "impressions": 1280 },
+    { "date": "2026-05-14", "impressions": 4560 },
+    { "date": "2026-05-15", "impressions": 4360 },
+    { "date": "2026-05-16", "impressions": 3240 },
+    { "date": "2026-05-17", "impressions": 880 },
+    { "date": "2026-05-18", "impressions": 5640 },
+    { "date": "2026-05-19", "impressions": 4780 },
+    { "date": "2026-05-20", "impressions": 5020 },
+    { "date": "2026-05-21", "impressions": 6040 },
+    { "date": "2026-05-22", "impressions": 5120 },
+    { "date": "2026-05-23", "impressions": 3780 },
+    { "date": "2026-05-24", "impressions": 1180 },
+    { "date": "2026-05-25", "impressions": 6180 },
+    { "date": "2026-05-26", "impressions": 5320 },
+    { "date": "2026-05-27", "impressions": 5640 },
+    { "date": "2026-05-28", "impressions": 6480 },
+    { "date": "2026-05-29", "impressions": 6060 }
+  ],
+  "pipeline": {
+    "draft": [
+      {
+        "id": "d1",
+        "excerpt": "How we closed our first 10 enterprise customers without a dedicated sales team",
+        "tags": ["Founder story", "B2B sales"],
+        "createdAt": "2026-05-29T09:12:00Z"
+      },
+      {
+        "id": "d2",
+        "excerpt": "The counterintuitive pricing lesson I learned after charging too little for 18 months",
+        "tags": ["Pricing", "SaaS"],
+        "createdAt": "2026-05-28T14:30:00Z"
+      },
+      {
+        "id": "d3",
+        "excerpt": "Nobody tells you that product-market fit feels like a hunch before it looks like a metric",
+        "tags": ["PMF", "Early stage"],
+        "createdAt": "2026-05-26T11:00:00Z"
+      }
+    ],
+    "review": [
+      {
+        "id": "r1",
+        "excerpt": "LinkedIn posts don't convert because they're good. They convert because you show up every week.",
+        "tags": ["LinkedIn", "Consistency"],
+        "createdAt": "2026-05-28T08:45:00Z"
+      },
+      {
+        "id": "r2",
+        "excerpt": "Three questions I ask every founder before running their first outbound campaign",
+        "tags": ["Outbound", "GTM"],
+        "createdAt": "2026-05-27T15:20:00Z"
+      }
+    ],
+    "scheduled": [
+      {
+        "id": "s1",
+        "excerpt": "The real reason most technical founders struggle to sell is not what they think",
+        "tags": ["Founder sales", "B2B"],
+        "scheduledFor": "2026-06-02T09:00:00Z"
+      },
+      {
+        "id": "s2",
+        "excerpt": "I built $50k MRR in 11 months. Here is what I would do differently.",
+        "tags": ["SaaS", "Lessons"],
+        "scheduledFor": "2026-06-04T09:00:00Z"
+      },
+      {
+        "id": "s3",
+        "excerpt": "Your ICP is wrong and you know it. Here is how to fix it in one afternoon.",
+        "tags": ["ICP", "GTM"],
+        "scheduledFor": "2026-06-06T09:00:00Z"
+      },
+      {
+        "id": "s4",
+        "excerpt": "Why growing with the data quietly kills most startups before they get traction",
+        "tags": ["Data", "Growth"],
+        "scheduledFor": "2026-06-09T09:00:00Z"
+      },
+      {
+        "id": "s5",
+        "excerpt": "The cold outbound playbook that got us our first 3 enterprise logos",
+        "tags": ["Outbound", "Enterprise"],
+        "scheduledFor": "2026-06-11T09:00:00Z"
+      }
+    ],
+    "published": [
+      {
+        "id": "p1",
+        "excerpt": "What I wish someone had told me about hiring my first sales rep",
+        "tags": ["Hiring", "Sales"],
+        "publishedAt": "2026-05-29T14:00:00Z"
+      },
+      {
+        "id": "p2",
+        "excerpt": "The framework I use to validate SaaS ideas in 48 hours flat",
+        "tags": ["Validation", "SaaS"],
+        "publishedAt": "2026-05-27T10:30:00Z"
+      },
+      {
+        "id": "p3",
+        "excerpt": "Why B2B buyers buy from people, not companies - and how to use this",
+        "tags": ["B2B", "Trust"],
+        "publishedAt": "2026-05-25T09:00:00Z"
+      },
+      {
+        "id": "p4",
+        "excerpt": "After 2 years of building in public: what actually worked",
+        "tags": ["Building in public", "Transparency"],
+        "publishedAt": "2026-05-22T11:00:00Z"
+      },
+      {
+        "id": "p5",
+        "excerpt": "The 5-minute voice memo that unlocks my best LinkedIn posts",
+        "tags": ["Voice", "Process"],
+        "publishedAt": "2026-05-20T09:15:00Z"
+      },
+      {
+        "id": "p6",
+        "excerpt": "How I turned one customer complaint into our best product feature",
+        "tags": ["Product", "Customers"],
+        "publishedAt": "2026-05-18T14:00:00Z"
+      }
+    ]
+  }
+}
