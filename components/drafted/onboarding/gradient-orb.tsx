@@ -9,6 +9,10 @@ const STORAGE_KEY = 'drafted_orb_palette'
 export function GradientOrb() {
   const [palette, setPalette] = useState<number | null>(null)
 
+  // Palette is read from localStorage (or randomized) on mount and deferred to
+  // the client to avoid an SSR hydration mismatch. Setting state on mount is the
+  // intended pattern here.
+  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     const stored = localStorage.getItem(STORAGE_KEY)
     if (stored !== null) {
@@ -20,6 +24,7 @@ export function GradientOrb() {
       setPalette(idx)
     }
   }, [])
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   if (palette === null) return null
 

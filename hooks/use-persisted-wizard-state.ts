@@ -41,7 +41,10 @@ export function usePersistedWizardState(initialName: string) {
   const [answers, setAnswers] = useState<VoiceAnswers>({})
   const [hydrated, setHydrated] = useState(false)
 
-  // Restore from localStorage after mount (avoids SSR hydration mismatch)
+  // Restore from localStorage after mount (deliberately deferred to avoid an SSR
+  // hydration mismatch — the wizard renders defaults on the server, then rehydrates
+  // here). Setting state on mount is intended.
+  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     const saved = readStorage()
     if (saved) {
@@ -58,6 +61,7 @@ export function usePersistedWizardState(initialName: string) {
     }
     setHydrated(true)
   }, [initialName])
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   // Persist on every change after hydration
   useEffect(() => {

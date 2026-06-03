@@ -103,6 +103,10 @@ export function OnboardingWizard({ initialName }: Props) {
   const [strikethroughWords, setStrikethroughWords] = useState<string[]>([])
   const [isRefining, setIsRefining] = useState(false)
 
+  // Sync the streaming AI completion/refinement into local editor state as it
+  // arrives. This bridges an external stream into React state, so setState here
+  // is intended.
+  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     if (!isRefining) setActivePost(completion)
   }, [completion, isRefining])
@@ -116,6 +120,7 @@ export function OnboardingWizard({ initialName }: Props) {
       setIsRefining(false)
     }
   }, [isRefineLoading, isRefining, refinement, setCompletion])
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   const hasGenerated = activePost.length > 0 || isLoading || isRefining
   const hasPostSample = (answers.step4?.raw_posts ?? []).some((p) => p.trim())
@@ -182,6 +187,9 @@ export function OnboardingWizard({ initialName }: Props) {
   }, [])
 
   useEffect(() => {
+    // Kick off the reactive-message fetch when the step changes; the loading
+    // flag is set intentionally as this effect starts an async side effect.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setIsLoadingMessage(true)
     fetchReactiveMessage(currentStep, answers)
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useRef, useCallback } from 'react'
+import { useState, useRef, useCallback, useEffect } from 'react'
 
 export type RecorderState = 'idle' | 'recording' | 'transcribing'
 
@@ -11,9 +11,12 @@ export function useAudioRecorder(onTranscript: (text: string) => void) {
   const mediaRecorderRef = useRef<MediaRecorder | null>(null)
   const chunksRef = useRef<Blob[]>([])
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
-  // Avoid stale closure over onTranscript
+  // Avoid stale closure over onTranscript — keep the ref current via an effect
+  // (assigning during render isn't allowed).
   const onTranscriptRef = useRef(onTranscript)
-  onTranscriptRef.current = onTranscript
+  useEffect(() => {
+    onTranscriptRef.current = onTranscript
+  }, [onTranscript])
 
   const stopTimer = useCallback(() => {
     if (timerRef.current) {

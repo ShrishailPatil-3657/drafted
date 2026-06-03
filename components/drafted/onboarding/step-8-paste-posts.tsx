@@ -52,7 +52,7 @@ export function Step8PastePosts({ value, onChange }: Props) {
           Share examples of your writing.
         </h2>
         <p className="text-zinc-500 text-base leading-relaxed mt-2">
-          Good ones, bad ones — doesn't matter. We're reading your voice, not grading your content.
+          Good ones, bad ones — doesn&rsquo;t matter. We&rsquo;re reading your voice, not grading your content.
         </p>
       </div>
 

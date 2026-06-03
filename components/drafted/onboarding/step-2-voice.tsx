@@ -59,7 +59,7 @@ export function Step2Voice({ value, onChange }: Props) {
           How do you communicate?
         </h2>
         <p className="text-zinc-500 text-base leading-relaxed mt-2">
-          Describe how you actually talk — not how you'd like to. This is the highest-signal input in your entire profile.
+          Describe how you actually talk — not how you&rsquo;d like to. This is the highest-signal input in your entire profile.
         </p>
       </div>
 
