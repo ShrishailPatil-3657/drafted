@@ -83,12 +83,15 @@ export function MobileHome({ name, review }: { name: string; review: ReviewPeek 
               onClick={() => (recording ? voice.stop() : void voice.start())}
               disabled={submitting || transcribing}
               aria-label={recording ? "Stop recording" : "Hold to talk"}
-              className={`grid size-32 place-items-center rounded-full text-primary-foreground shadow-lg transition-transform duration-200 ease-out active:scale-95 disabled:opacity-60 ${
+              className={`relative grid size-32 place-items-center rounded-full text-signal-foreground shadow-lg transition-transform duration-200 ease-out active:scale-95 disabled:opacity-60 ${
                 recording
-                  ? "bg-primary ring-8 ring-primary/20"
-                  : "bg-primary ring-[6px] ring-primary/10"
+                  ? "bg-signal ring-8 ring-signal/25"
+                  : "bg-signal ring-[6px] ring-signal/15"
               }`}
             >
+              {!recording && !transcribing && (
+                <span className="absolute inset-0 animate-ping rounded-full border-2 border-signal/50 opacity-60" />
+              )}
               {transcribing ? (
                 <Loader2 className="size-10 animate-spin" />
               ) : recording ? (

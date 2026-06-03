@@ -1,11 +1,14 @@
 "use client"
 
 import { useMemo, useState, useTransition } from "react"
+import Link from "next/link"
 import {
+  ArrowRight,
   CalendarClock,
   Check,
   Loader2,
   Pencil,
+  PenLine,
   RotateCw,
   Send,
   Sparkles,
@@ -22,6 +25,7 @@ import {
   schedulePost,
 } from "@/actions/posts"
 import { angleLabel } from "@/lib/create/angles"
+import { SchedulePicker } from "@/components/drafted/create/schedule-picker"
 
 type CaptureRow = {
   id: string
@@ -71,6 +75,39 @@ export function ReviewQueue({
   }
   function updatePost(id: string, content: string) {
     setPostList((prev) => prev.map((p) => (p.id === id ? { ...p, content } : p)))
+  }
+
+  const visibleCaptures = captureState.filter((capture) => {
+    const capturePosts = groups.byCapture.get(capture.id) ?? []
+    return capture.status === "processing" || capture.status === "failed" || capturePosts.length > 0
+  })
+  const isEmpty = visibleCaptures.length === 0 && groups.ungrouped.length === 0
+
+  if (isEmpty) {
+    return (
+      <div className="rounded-2xl border border-border bg-card/40 p-8 text-center">
+        <p className="text-base font-semibold">No posts to review.</p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Drop a raw thought and I&rsquo;ll draft posts in your voice.
+        </p>
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+          <Link
+            href="/dashboard"
+            className="inline-flex items-center gap-2 rounded-full bg-foreground px-4 py-2.5 text-sm font-semibold text-background transition-transform active:scale-95"
+          >
+            Drop a thought
+            <ArrowRight className="size-4" />
+          </Link>
+          <Link
+            href="/dashboard/create"
+            className="inline-flex items-center gap-2 rounded-full border border-border px-4 py-2.5 text-sm font-medium text-foreground/80 transition-colors hover:text-foreground"
+          >
+            <PenLine className="size-4" />
+            Write a post
+          </Link>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -183,7 +220,6 @@ function PostCard({
 }) {
   const [mode, setMode] = useState<Mode>("idle")
   const [draft, setDraft] = useState(post.content)
-  const [when, setWhen] = useState("")
   const [question, setQuestion] = useState<string | null>(null)
   const [answer, setAnswer] = useState("")
   const [busy, setBusy] = useState<string | null>(null)
@@ -239,11 +275,9 @@ function PostCard({
     })
   }
 
-  async function approve() {
-    if (!when) return
-    const scheduledFor = new Date(when).toISOString()
+  async function approve(iso: string) {
     await run("schedule", async () => {
-      const res = await schedulePost({ id: post.id, content: post.content, scheduledFor })
+      const res = await schedulePost({ id: post.id, content: post.content, scheduledFor: iso })
       if (res.success) onRemove()
       else setError(res.error)
     })
@@ -318,21 +352,11 @@ function PostCard({
       )}
 
       {mode === "scheduling" && (
-        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-background p-3">
-          <input
-            type="datetime-local"
-            value={when}
-            onChange={(e) => setWhen(e.target.value)}
-            className="rounded-lg border border-border bg-background px-3 py-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-          />
-          <PillBtn onClick={approve} disabled={!when || busy === "schedule"} primary>
-            {busy === "schedule" ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
-            Confirm
-          </PillBtn>
-          <PillBtn onClick={() => setMode("idle")}>
-            <X className="size-3.5" /> Cancel
-          </PillBtn>
-        </div>
+        <SchedulePicker
+          onConfirm={(iso) => approve(iso)}
+          onCancel={() => setMode("idle")}
+          busy={busy === "schedule"}
+        />
       )}
 
       {error && <p className="mt-2 text-xs text-destructive">{error}</p>}

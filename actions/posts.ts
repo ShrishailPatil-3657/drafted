@@ -13,7 +13,7 @@ import {
   refinePostText,
 } from '@/lib/ai/client'
 import { getLinkedInToken } from '@/lib/linkedin/connection'
-import { publishToLinkedIn } from '@/lib/linkedin/publish'
+import { publishStoredPost } from '@/lib/linkedin/publish-post'
 import { searchEntities, LinkedInAccessError, type EntityCandidate } from '@/lib/linkedin/search'
 import type { GeneratedVoiceProfile } from '@/types/voice'
 import type { Json, Tables, TablesInsert } from '@/types/supabase'
@@ -25,14 +25,6 @@ export type PostMention = { name: string; urn: string }
 type ActionResult<T = undefined> =
   | (T extends undefined ? { success: true } : { success: true; data: T })
   | { success: false; error: string }
-
-/** Pull the object path out of a Supabase public storage URL. */
-function extractStoragePath(url: string, bucket: string): string | null {
-  const marker = `/object/public/${bucket}/`
-  const idx = url.indexOf(marker)
-  if (idx === -1) return null
-  return url.slice(idx + marker.length)
-}
 
 async function authed() {
   await cookies()
@@ -400,7 +392,82 @@ export async function schedulePost(input: {
     return { success: false, error: 'Could not schedule the post.' }
   }
   revalidatePath('/dashboard')
+  revalidatePath('/dashboard/calendar')
   return { success: true, data: { post: data } }
+}
+
+/**
+ * Move a scheduled (or failed) post to a new time without touching its content.
+ * Lighter than schedulePost — used by drag-to-reschedule and the chip picker.
+ */
+export async function reschedulePost(input: {
+  id: string
+  scheduledFor: string
+}): Promise<ActionResult> {
+  const { supabase, user } = await authed()
+  if (!user) return { success: false, error: 'Not authenticated' }
+  if (new Date(input.scheduledFor).getTime() <= Date.now()) {
+    return { success: false, error: 'Pick a time in the future.' }
+  }
+
+  const { error } = await supabase
+    .from('posts')
+    .update({ status: 'scheduled', scheduled_for: input.scheduledFor, publish_error: null })
+    .eq('id', input.id)
+    .eq('user_id', user.id)
+
+  if (error) {
+    console.error('[reschedulePost]', error)
+    return { success: false, error: 'Could not move the post.' }
+  }
+  revalidatePath('/dashboard/calendar')
+  revalidatePath('/dashboard')
+  return { success: true }
+}
+
+/** Pull a post off the calendar — back to a plain draft. */
+export async function unschedulePost(input: { id: string }): Promise<ActionResult> {
+  const { supabase, user } = await authed()
+  if (!user) return { success: false, error: 'Not authenticated' }
+
+  const { error } = await supabase
+    .from('posts')
+    .update({ status: 'draft', scheduled_for: null })
+    .eq('id', input.id)
+    .eq('user_id', user.id)
+
+  if (error) {
+    console.error('[unschedulePost]', error)
+    return { success: false, error: 'Could not unschedule the post.' }
+  }
+  revalidatePath('/dashboard/calendar')
+  revalidatePath('/dashboard')
+  return { success: true }
+}
+
+/** Re-arm a failed post so the cron worker tries it again on the next tick. */
+export async function retryPublish(input: { id: string }): Promise<ActionResult> {
+  const { supabase, user } = await authed()
+  if (!user) return { success: false, error: 'Not authenticated' }
+
+  const { error } = await supabase
+    .from('posts')
+    .update({
+      status: 'scheduled',
+      scheduled_for: new Date().toISOString(),
+      publish_attempts: 0,
+      publish_error: null,
+    })
+    .eq('id', input.id)
+    .eq('user_id', user.id)
+
+  if (error) {
+    console.error('[retryPublish]', error)
+    return { success: false, error: 'Could not retry the post.' }
+  }
+  revalidatePath('/dashboard/calendar')
+  revalidatePath('/dashboard')
+  return { success: true }
 }
 
 /** Publish straight to LinkedIn now via the stored token. */
@@ -408,78 +475,14 @@ export async function publishPost(input: {
   id: string
   content: string
 }): Promise<ActionResult<{ urn: string }>> {
-  const { supabase, user } = await authed()
+  const { user } = await authed()
   if (!user) return { success: false, error: 'Not authenticated' }
-  if (!input.content.trim()) return { success: false, error: 'Nothing to publish.' }
 
-  const token = await getLinkedInToken(user.id)
-  if (!token) return { success: false, error: 'Connect LinkedIn first to publish.' }
-  if (token.expired) return { success: false, error: 'Your LinkedIn connection expired. Reconnect to publish.' }
+  const result = await publishStoredPost({ userId: user.id, postId: input.id, content: input.content })
+  if (!result.ok) return { success: false, error: result.error }
 
-  // Pull this post's image + mentions so they publish alongside the text.
-  const { data: post } = await supabase
-    .from('posts')
-    .select('media_url, media_type, mentions')
-    .eq('id', input.id)
-    .eq('user_id', user.id)
-    .single()
-
-  let image: { bytes: ArrayBuffer; contentType: string } | null = null
-  if (post?.media_url && post.media_type === 'image') {
-    try {
-      const r = await fetch(post.media_url)
-      if (r.ok) image = { bytes: await r.arrayBuffer(), contentType: r.headers.get('content-type') ?? 'image/jpeg' }
-    } catch {
-      // Non-fatal: fall back to a text-only post.
-    }
-  }
-
-  // Map stored mentions to LinkedIn span offsets in the FINAL text. Names that
-  // are no longer present (edited out) are simply dropped.
-  const stored = (post?.mentions as PostMention[] | null) ?? []
-  const mentions = stored.flatMap((m) => {
-    const start = input.content.indexOf(m.name)
-    return start >= 0 ? [{ name: m.name, urn: m.urn, start, length: m.name.length }] : []
-  })
-
-  try {
-    const { urn } = await publishToLinkedIn({
-      accessToken: token.accessToken,
-      authorSub: token.linkedinSub,
-      text: input.content,
-      image,
-      mentions,
-    })
-
-    // Delete the image from Supabase Storage now that LinkedIn has it.
-    // Do this before updating the row so we can null out media fields atomically.
-    if (post?.media_url) {
-      const storagePath = extractStoragePath(post.media_url, 'post-media')
-      if (storagePath) {
-        const { error: rmErr } = await supabase.storage.from('post-media').remove([storagePath])
-        if (rmErr) console.error('[publishPost] storage delete', rmErr)
-      }
-    }
-
-    const { error } = await supabase
-      .from('posts')
-      .update({
-        content: input.content,
-        status: 'published',
-        published_at: new Date().toISOString(),
-        linkedin_post_urn: urn || null,
-        media_url: null,
-        media_type: null,
-      })
-      .eq('id', input.id)
-      .eq('user_id', user.id)
-    if (error) console.error('[publishPost] status update', error)
-    revalidatePath('/dashboard')
-    return { success: true, data: { urn } }
-  } catch (err) {
-    console.error('[publishPost]', err)
-    return { success: false, error: 'LinkedIn rejected the post. Try again in a moment.' }
-  }
+  revalidatePath('/dashboard')
+  return { success: true, data: { urn: result.urn } }
 }
 
 export async function deletePost(input: { id: string }): Promise<ActionResult> {

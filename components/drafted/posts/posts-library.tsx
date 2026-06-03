@@ -4,11 +4,15 @@ import { useMemo, useState } from "react"
 import {
   CalendarClock,
   Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   ExternalLink,
   Loader2,
   MoreHorizontal,
   Pencil,
+  RefreshCw,
   Send,
   Sparkles,
   Trash2,
@@ -17,11 +21,13 @@ import {
 import {
   deletePost,
   publishPost,
+  retryPublish,
   reworkPost,
   saveDraft,
   schedulePost,
 } from "@/actions/posts"
 import { ANGLES, angleLabel } from "@/lib/create/angles"
+import { STATUS_BADGE, formatScheduled, timeAgo } from "@/lib/posts/format"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -48,6 +54,7 @@ const TABS = [
   { key: "draft", label: "Drafts" },
   { key: "review", label: "Review" },
   { key: "scheduled", label: "Scheduled" },
+  { key: "failed", label: "Failed" },
   { key: "published", label: "Published" },
 ] as const
 
@@ -124,13 +131,6 @@ export function PostsLibrary({
   )
 }
 
-const STATUS_BADGE: Record<string, string> = {
-  draft: "bg-muted text-muted-foreground",
-  review: "bg-primary/10 text-primary",
-  scheduled: "bg-foreground/10 text-foreground",
-  published: "bg-signal/15 text-signal",
-}
-
 type Mode = "idle" | "editing" | "scheduling" | "reworking"
 
 function PostCard({
@@ -146,7 +146,6 @@ function PostCard({
 }) {
   const [mode, setMode] = useState<Mode>("idle")
   const [draft, setDraft] = useState(post.content)
-  const [when, setWhen] = useState(toLocalInput(post.scheduled_for))
   const [reworkAngle, setReworkAngle] = useState(post.angle ?? "raw")
   const [extra, setExtra] = useState("")
   const [busy, setBusy] = useState<string | null>(null)
@@ -173,16 +172,15 @@ function PostCard({
     })
   }
 
-  async function confirmSchedule() {
-    if (!when) return
+  async function confirmSchedule(iso: string) {
     await run("schedule", async () => {
       const res = await schedulePost({
         id: post.id,
         content: post.content,
-        scheduledFor: new Date(when).toISOString(),
+        scheduledFor: iso,
       })
       if (res.success) {
-        onPatch({ status: "scheduled", scheduled_for: new Date(when).toISOString() })
+        onPatch({ status: "scheduled", scheduled_for: iso })
         setMode("idle")
       } else setError(res.error)
     })
@@ -216,6 +214,14 @@ function PostCard({
     })
   }
 
+  async function doRetry() {
+    await run("retry", async () => {
+      const res = await retryPublish({ id: post.id })
+      if (res.success) onPatch({ status: "scheduled" })
+      else setError(res.error)
+    })
+  }
+
   async function copyText() {
     try {
       await navigator.clipboard.writeText(post.content)
@@ -229,9 +235,11 @@ function PostCard({
   const dateLabel =
     post.status === "scheduled" && post.scheduled_for
       ? `Scheduled ${formatScheduled(post.scheduled_for)}`
-      : post.status === "published" && post.published_at
-        ? `Published ${timeAgo(post.published_at)}`
-        : `${timeAgo(post.created_at)}`
+      : post.status === "failed"
+        ? "Publish failed"
+        : post.status === "published" && post.published_at
+          ? `Published ${timeAgo(post.published_at)}`
+          : `${timeAgo(post.created_at)}`
 
   return (
     <article className="rounded-2xl border border-border bg-card/40 p-4">
@@ -257,6 +265,13 @@ function PostCard({
               <MoreHorizontal className="size-4" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
+              {post.status === "failed" && (
+                <>
+                  <DropdownMenuItem onClick={doRetry}>
+                    <RefreshCw className="size-4" /> Retry now
+                  </DropdownMenuItem>
+                </>
+              )}
               {post.status !== "published" && (
                 <>
                   <DropdownMenuItem onClick={() => { setDraft(post.content); setMode("editing") }}>
@@ -316,21 +331,12 @@ function PostCard({
       )}
 
       {mode === "scheduling" && (
-        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-background p-3">
-          <input
-            type="datetime-local"
-            value={when}
-            onChange={(e) => setWhen(e.target.value)}
-            className="rounded-lg border border-border bg-background px-3 py-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-          />
-          <PillBtn onClick={confirmSchedule} disabled={!when || busy === "schedule"} primary>
-            {busy === "schedule" ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
-            Confirm
-          </PillBtn>
-          <PillBtn onClick={() => setMode("idle")}>
-            <X className="size-3.5" /> Cancel
-          </PillBtn>
-        </div>
+        <CompactSchedulePicker
+          initial={post.scheduled_for ? new Date(post.scheduled_for) : undefined}
+          onConfirm={(iso) => confirmSchedule(iso)}
+          onCancel={() => setMode("idle")}
+          busy={busy === "schedule"}
+        />
       )}
 
       {mode === "reworking" && (
@@ -390,6 +396,234 @@ function PostCard({
   )
 }
 
+const COMPACT_TIMES = [
+  { label: "7AM", h: 7, m: 0 },
+  { label: "9AM", h: 9, m: 0 },
+  { label: "12PM", h: 12, m: 0 },
+  { label: "5PM", h: 17, m: 0 },
+  { label: "8PM", h: 20, m: 0 },
+]
+
+function smartDefault(initial?: Date): Date {
+  if (initial) return initial
+  const now = new Date()
+  const t = COMPACT_TIMES.find((s) => {
+    const c = new Date()
+    c.setHours(s.h, s.m, 0, 0)
+    return c.getTime() > now.getTime() + 30 * 60_000
+  })
+  const d = new Date()
+  if (t) {
+    d.setHours(t.h, t.m, 0, 0)
+  } else {
+    d.setDate(d.getDate() + 1)
+    d.setHours(9, 0, 0, 0)
+  }
+  return d
+}
+
+function CompactSchedulePicker({
+  initial,
+  onConfirm,
+  onCancel,
+  busy,
+}: {
+  initial?: Date
+  onConfirm: (iso: string) => void
+  onCancel: () => void
+  busy: boolean
+}) {
+  const [def] = useState(() => smartDefault(initial))
+  const [selDate, setSelDate] = useState<Date>(def)
+  const [hour, setHour] = useState(def.getHours())
+  const [minute, setMinute] = useState(def.getMinutes())
+  const [showCal, setShowCal] = useState(false)
+  const [showCustom, setShowCustom] = useState(false)
+  const [viewYear, setViewYear] = useState(def.getFullYear())
+  const [viewMonth, setViewMonth] = useState(def.getMonth())
+
+  const today = useMemo(() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d }, [])
+
+  const totalDays = new Date(viewYear, viewMonth + 1, 0).getDate()
+  const startOffset = (() => {
+    const d = new Date(viewYear, viewMonth, 1).getDay()
+    return d === 0 ? 6 : d - 1
+  })()
+  const monthLabel = new Date(viewYear, viewMonth, 1).toLocaleDateString("en-US", {
+    month: "long",
+    year: "numeric",
+  })
+  const dateChipLabel = selDate.toLocaleDateString("en-US", { month: "short", day: "numeric" })
+
+  function prevMonth() {
+    if (viewMonth === 0) { setViewMonth(11); setViewYear((y) => y - 1) }
+    else setViewMonth((m) => m - 1)
+  }
+  function nextMonth() {
+    if (viewMonth === 11) { setViewMonth(0); setViewYear((y) => y + 1) }
+    else setViewMonth((m) => m + 1)
+  }
+  function selectDay(day: number) {
+    const d = new Date(viewYear, viewMonth, day)
+    if (d < today) return
+    setSelDate(d)
+    setShowCal(false)
+  }
+  function confirm() {
+    const d = new Date(selDate)
+    d.setHours(hour, minute, 0, 0)
+    onConfirm(d.toISOString())
+  }
+
+  return (
+    <div className="relative mt-3">
+      <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border/70 bg-muted/10 px-3 py-2">
+        {/* Date chip */}
+        <button
+          type="button"
+          onClick={() => setShowCal((v) => !v)}
+          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+            showCal
+              ? "border-foreground/40 bg-foreground text-background"
+              : "border-border/70 text-foreground/80 hover:border-foreground/30 hover:text-foreground"
+          }`}
+        >
+          <CalendarClock className="size-3" />
+          {dateChipLabel}
+          <ChevronDown className="size-2.5 opacity-50" />
+        </button>
+
+        {/* Time chips */}
+        {COMPACT_TIMES.map((t) => {
+          const active = hour === t.h && minute === t.m
+          return (
+            <button
+              key={t.label}
+              type="button"
+              onClick={() => { setHour(t.h); setMinute(t.m) }}
+              className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                active
+                  ? "border-transparent bg-foreground text-background"
+                  : "border-border/70 text-muted-foreground hover:border-foreground/30 hover:text-foreground"
+              }`}
+            >
+              {t.label}
+            </button>
+          )
+        })}
+
+        {/* Custom time */}
+        {showCustom ? (
+          <input
+            type="time"
+            autoFocus
+            value={`${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`}
+            onChange={(e) => {
+              const parts = e.target.value.split(":")
+              const h = parseInt(parts[0] ?? "", 10)
+              const m = parseInt(parts[1] ?? "", 10)
+              if (!isNaN(h) && !isNaN(m)) { setHour(h); setMinute(m) }
+            }}
+            onBlur={() => setShowCustom(false)}
+            className="rounded-full border border-foreground/40 bg-foreground/10 px-2.5 py-1 text-xs font-medium text-foreground outline-none focus:border-foreground/60 scheme-dark"
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={() => { setShowCustom(true) }}
+            className="rounded-full border border-border/70 px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
+          >
+            Custom
+          </button>
+        )}
+
+        <span className="h-3.5 w-px bg-border/60" />
+
+        {/* Confirm */}
+        <button
+          type="button"
+          onClick={confirm}
+          disabled={busy}
+          className="inline-flex items-center gap-1.5 rounded-full bg-foreground px-3 py-1 text-xs font-semibold text-background transition-transform active:scale-95 disabled:opacity-50"
+        >
+          {busy ? <Loader2 className="size-3 animate-spin" /> : <Check className="size-3" />}
+          Schedule it
+        </button>
+
+        {/* Dismiss */}
+        <button
+          type="button"
+          onClick={onCancel}
+          className="ml-auto grid size-5 place-items-center rounded-md text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <X className="size-3.5" />
+        </button>
+      </div>
+
+      {/* Mini calendar popover */}
+      {showCal && (
+        <div className="absolute left-0 top-full z-20 mt-1 w-60 rounded-xl border border-border bg-popover p-3 shadow-xl">
+          <div className="mb-2 flex items-center justify-between">
+            <button
+              type="button"
+              onClick={prevMonth}
+              className="grid size-6 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <ChevronLeft className="size-3.5" />
+            </button>
+            <span className="text-xs font-medium">{monthLabel}</span>
+            <button
+              type="button"
+              onClick={nextMonth}
+              className="grid size-6 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <ChevronRight className="size-3.5" />
+            </button>
+          </div>
+          <div className="grid grid-cols-7">
+            {["M", "T", "W", "T", "F", "S", "S"].map((d, i) => (
+              <div key={i} className="py-1 text-center text-[9px] font-medium text-muted-foreground/50">
+                {d}
+              </div>
+            ))}
+            {Array.from({ length: startOffset }).map((_, i) => <div key={`p-${i}`} />)}
+            {Array.from({ length: totalDays }).map((_, i) => {
+              const day = i + 1
+              const d = new Date(viewYear, viewMonth, day)
+              const past = d < today
+              const sel =
+                selDate.getDate() === day &&
+                selDate.getMonth() === viewMonth &&
+                selDate.getFullYear() === viewYear
+              const isToday = d.getTime() === today.getTime()
+              return (
+                <button
+                  key={day}
+                  type="button"
+                  disabled={past}
+                  onClick={() => selectDay(day)}
+                  className={[
+                    "mx-auto my-0.5 flex size-7 items-center justify-center rounded-full text-[11px] font-medium transition-colors",
+                    sel
+                      ? "bg-foreground text-background"
+                      : isToday
+                        ? "ring-1 ring-foreground/30 text-foreground"
+                        : past
+                          ? "cursor-not-allowed text-muted-foreground/25"
+                          : "text-foreground/80 hover:bg-muted",
+                  ].join(" ")}
+                >
+                  {day}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function PillBtn({
   children,
   onClick,
@@ -417,28 +651,3 @@ function PillBtn({
   )
 }
 
-function timeAgo(dateStr: string) {
-  const diff = Date.now() - new Date(dateStr).getTime()
-  const m = Math.floor(diff / 60000)
-  if (m < 1) return "just now"
-  if (m < 60) return `${m}m ago`
-  const h = Math.floor(m / 60)
-  if (h < 24) return `${h}h ago`
-  return `${Math.floor(h / 24)}d ago`
-}
-
-function formatScheduled(dateStr: string) {
-  return new Date(dateStr).toLocaleDateString("en-US", {
-    weekday: "short",
-    hour: "numeric",
-    minute: "2-digit",
-  })
-}
-
-/** ISO timestamp -> value for <input type="datetime-local"> in local time. */
-function toLocalInput(iso: string | null): string {
-  if (!iso) return ""
-  const d = new Date(iso)
-  const pad = (n: number) => String(n).padStart(2, "0")
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
-}

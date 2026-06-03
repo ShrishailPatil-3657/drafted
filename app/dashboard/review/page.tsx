@@ -1,9 +1,36 @@
 import { redirect } from "next/navigation"
 import Link from "next/link"
-import { ArrowRight } from "lucide-react"
+import { ArrowRight, PenLine } from "lucide-react"
 import { createClient } from "@/lib/supabase/server"
 import { getLinkedInConnection } from "@/lib/linkedin/connection"
 import { ReviewQueue } from "@/components/drafted/review/review-queue"
+
+function EmptyReview() {
+  return (
+    <div className="rounded-2xl border border-border bg-card/40 p-8 text-center">
+      <p className="text-base font-semibold">No posts to review.</p>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Drop a raw thought and I&rsquo;ll draft posts in your voice.
+      </p>
+      <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+        <Link
+          href="/dashboard"
+          className="inline-flex items-center gap-2 rounded-full bg-foreground px-4 py-2.5 text-sm font-semibold text-background transition-transform active:scale-95"
+        >
+          Drop a thought
+          <ArrowRight className="size-4" />
+        </Link>
+        <Link
+          href="/dashboard/create"
+          className="inline-flex items-center gap-2 rounded-full border border-border px-4 py-2.5 text-sm font-medium text-foreground/80 transition-colors hover:text-foreground"
+        >
+          <PenLine className="size-4" />
+          Write a post
+        </Link>
+      </div>
+    </div>
+  )
+}
 
 /**
  * The harvest screen. Posts generated from captured thoughts land here as
@@ -51,19 +78,7 @@ export default async function ReviewPage() {
           linkedinConnected={linkedin.connected && !linkedin.expired}
         />
       ) : (
-        <div className="rounded-2xl border border-border bg-card/40 p-8 text-center">
-          <p className="text-base font-semibold">Nothing to review yet.</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Drop a thought and your posts will show up here.
-          </p>
-          <Link
-            href="/dashboard"
-            className="mt-4 inline-flex items-center gap-2 rounded-full bg-foreground px-4 py-2.5 text-sm font-semibold text-background transition-transform active:scale-95"
-          >
-            Drop a thought
-            <ArrowRight className="size-4" />
-          </Link>
-        </div>
+        <EmptyReview />
       )}
     </div>
   )

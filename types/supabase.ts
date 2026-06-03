@@ -126,6 +126,8 @@ export type Database = {
           media_type: string | null
           media_url: string | null
           mentions: Json | null
+          publish_attempts: number
+          publish_error: string | null
           published_at: string | null
           scheduled_for: string | null
           source_idea: string | null
@@ -146,6 +148,8 @@ export type Database = {
           media_type?: string | null
           media_url?: string | null
           mentions?: Json | null
+          publish_attempts?: number
+          publish_error?: string | null
           published_at?: string | null
           scheduled_for?: string | null
           source_idea?: string | null
@@ -166,6 +170,8 @@ export type Database = {
           media_type?: string | null
           media_url?: string | null
           mentions?: Json | null
+          publish_attempts?: number
+          publish_error?: string | null
           published_at?: string | null
           scheduled_for?: string | null
           source_idea?: string | null
