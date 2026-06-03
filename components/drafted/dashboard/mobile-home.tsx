@@ -1,0 +1,185 @@
+"use client"
+
+import { useRef, useState } from "react"
+import Link from "next/link"
+import { ArrowRight, ArrowUp, Check, Keyboard, Loader2, Mic, Square } from "lucide-react"
+import { createCapture } from "@/actions/posts"
+import { useVoiceCapture } from "@/components/drafted/create/use-voice-capture"
+import { useAnalytics } from "@/hooks/use-analytics"
+
+type ReviewPeek = {
+  count: number
+  excerpt: string | null
+}
+
+/**
+ * Capture-first mobile home. The mic is the hero — drop a thought on the go —
+ * with a single "ready to review" peek so the payoff is visible. Analytics live
+ * behind the Stats tab, not here. Shown only below md; desktop keeps the full
+ * dashboard.
+ */
+export function MobileHome({ name, review }: { name: string; review: ReviewPeek }) {
+  const [text, setText] = useState("")
+  const [typing, setTyping] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [done, setDone] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const lastSource = useRef<"voice" | "text">("text")
+  const { capture } = useAnalytics()
+
+  const voice = useVoiceCapture((transcript) => {
+    lastSource.current = "voice"
+    setText((prev) => (prev ? `${prev} ${transcript}` : transcript))
+    setTyping(true)
+  })
+
+  const recording = voice.status === "recording"
+  const transcribing = voice.status === "transcribing"
+
+  async function submit() {
+    const raw = text.trim()
+    if (!raw || submitting) return
+    setSubmitting(true)
+    setError(null)
+    const res = await createCapture({ rawText: raw, source: lastSource.current })
+    setSubmitting(false)
+    if (res.success) {
+      capture({ event: "thought_captured", source: lastSource.current, word_count: raw.split(/\s+/).length })
+      setText("")
+      setTyping(false)
+      setDone(true)
+      window.setTimeout(() => setDone(false), 4000)
+    } else {
+      setError(res.error)
+    }
+  }
+
+  return (
+    <div className="flex min-h-[calc(100dvh-var(--header-height)-4rem)] flex-col px-5 pb-28 pt-4 md:hidden">
+      <p className="text-[10px] font-medium uppercase tracking-[0.13em] text-muted-foreground/70">
+        {greetingLine()}, {name}
+      </p>
+      <h1 className="mt-1 text-xl font-semibold tracking-tight">Talk to me.</h1>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Drop a raw thought. I&rsquo;ll draft posts in your voice.
+      </p>
+
+      {/* Mic hero */}
+      <div className="flex flex-1 flex-col items-center justify-center gap-6 py-6">
+        {done ? (
+          <div className="flex flex-col items-center gap-3 text-center">
+            <span className="grid size-16 place-items-center rounded-full bg-primary/15 text-primary">
+              <Check className="size-7" />
+            </span>
+            <div>
+              <p className="text-base font-semibold">Got it. I&rsquo;m writing.</p>
+              <p className="text-sm text-muted-foreground">Posts will be in Review shortly.</p>
+            </div>
+          </div>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() => (recording ? voice.stop() : void voice.start())}
+              disabled={submitting || transcribing}
+              aria-label={recording ? "Stop recording" : "Hold to talk"}
+              className={`grid size-32 place-items-center rounded-full text-primary-foreground shadow-lg transition-transform duration-200 ease-out active:scale-95 disabled:opacity-60 ${
+                recording
+                  ? "bg-primary ring-8 ring-primary/20"
+                  : "bg-primary ring-[6px] ring-primary/10"
+              }`}
+            >
+              {transcribing ? (
+                <Loader2 className="size-10 animate-spin" />
+              ) : recording ? (
+                <Square className="size-9 fill-current" />
+              ) : (
+                <Mic className="size-11" />
+              )}
+            </button>
+            <div className="text-center">
+              <p className="text-base font-semibold">
+                {recording ? "Listening… tap to finish" : transcribing ? "Transcribing…" : "Tap to talk"}
+              </p>
+              <button
+                type="button"
+                onClick={() => setTyping((v) => !v)}
+                className="mt-1 inline-flex items-center gap-1.5 text-sm text-primary"
+              >
+                <Keyboard className="size-3.5" />
+                or type a thought
+              </button>
+            </div>
+          </>
+        )}
+
+        {typing && !done && (
+          <div className="flex w-full items-end gap-2">
+            <textarea
+              value={text}
+              onChange={(e) => {
+                setText(e.target.value)
+                lastSource.current = "text"
+              }}
+              rows={2}
+              autoFocus
+              disabled={submitting || transcribing}
+              placeholder="What's on your mind?"
+              className="min-h-12 flex-1 resize-none rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm outline-none placeholder:text-muted-foreground/60 focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-60"
+            />
+            <button
+              type="button"
+              onClick={() => void submit()}
+              disabled={!text.trim() || submitting}
+              aria-label="Send thought"
+              className="grid size-12 shrink-0 place-items-center rounded-xl bg-foreground text-background transition-transform active:scale-95 disabled:opacity-40"
+            >
+              {submitting ? <Loader2 className="size-5 animate-spin" /> : <ArrowUp className="size-5" />}
+            </button>
+          </div>
+        )}
+
+        {/* Voice transcript ready but not in typing toggle — still allow send */}
+        {!typing && text.trim() && !done && (
+          <button
+            type="button"
+            onClick={() => void submit()}
+            disabled={submitting}
+            className="inline-flex items-center gap-2 rounded-full bg-foreground px-5 py-2.5 text-sm font-semibold text-background active:scale-95 disabled:opacity-50"
+          >
+            {submitting ? <Loader2 className="size-4 animate-spin" /> : "Send this thought"}
+          </button>
+        )}
+
+        {(error || voice.error) && (
+          <p className="text-center text-xs text-destructive">{error ?? voice.error}</p>
+        )}
+      </div>
+
+      {/* Ready-to-review peek */}
+      <Link
+        href="/dashboard/review"
+        className="rounded-2xl border border-border bg-card/40 p-4 transition-colors active:bg-card/70"
+      >
+        <div className="flex items-center justify-between">
+          <p className="text-[10px] font-medium uppercase tracking-[0.13em] text-muted-foreground/70">
+            {review.count > 0 ? `Ready to review · ${review.count}` : "Nothing waiting yet"}
+          </p>
+          <ArrowRight className="size-4 text-muted-foreground" />
+        </div>
+        <p className="mt-2 line-clamp-2 text-sm leading-snug">
+          {review.count > 0 && review.excerpt
+            ? review.excerpt
+            : "Drop a thought above and your posts will land here."}
+        </p>
+      </Link>
+    </div>
+  )
+}
+
+function greetingLine() {
+  const h = new Date().getHours()
+  if (h < 12) return "Good morning"
+  if (h < 18) return "Good afternoon"
+  return "Good evening"
+}

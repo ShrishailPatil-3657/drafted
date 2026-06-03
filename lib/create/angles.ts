@@ -59,3 +59,9 @@ export const ANGLES: AngleMeta[] = [
 export function angleInstruction(angle: string): string {
   return ANGLES.find((a) => a.key === angle)?.instruction ?? ANGLES[0]?.instruction ?? ""
 }
+
+/** Human label for an angle key — for display in the UI (e.g. review cards). */
+export function angleLabel(angle: string | null): string {
+  if (!angle) return "Post"
+  return ANGLES.find((a) => a.key === angle)?.label ?? "Post"
+}

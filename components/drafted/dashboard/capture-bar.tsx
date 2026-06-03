@@ -1,0 +1,151 @@
+"use client"
+
+import { useRef, useState } from "react"
+import { motion, useReducedMotion } from "framer-motion"
+import { ArrowUp, Check, Loader2, Mic, Square } from "lucide-react"
+import { createCapture } from "@/actions/posts"
+import { useVoiceCapture } from "@/components/drafted/create/use-voice-capture"
+import { useAnalytics } from "@/hooks/use-analytics"
+
+/**
+ * Slim full-width capture bar for the dashboard. Drop a raw thought — type it or
+ * talk it — and we generate posts in the background. The founder never waits.
+ */
+export function CaptureBar({ onCapture }: { onCapture?: () => void }) {
+  const [text, setText] = useState("")
+  const [submitting, setSubmitting] = useState(false)
+  const [done, setDone] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const lastSource = useRef<"voice" | "text">("text")
+  const inputRef = useRef<HTMLTextAreaElement | null>(null)
+  const { capture } = useAnalytics()
+
+  const voice = useVoiceCapture((transcript) => {
+    lastSource.current = "voice"
+    setText((prev) => (prev ? `${prev} ${transcript}` : transcript))
+    inputRef.current?.focus()
+  })
+
+  const reduce = useReducedMotion()
+  const recording = voice.status === "recording"
+  const transcribing = voice.status === "transcribing"
+
+  async function submit(source: "voice" | "text") {
+    const raw = text.trim()
+    if (!raw || submitting) return
+    setSubmitting(true)
+    setError(null)
+    const res = await createCapture({ rawText: raw, source })
+    setSubmitting(false)
+    if (res.success) {
+      capture({ event: "thought_captured", source, word_count: raw.split(/\s+/).length })
+      setText("")
+      setDone(true)
+      onCapture?.()
+      window.setTimeout(() => setDone(false), 4000)
+    } else {
+      setError(res.error)
+    }
+  }
+
+  function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault()
+      void submit("text")
+    }
+  }
+
+  return (
+    <motion.section
+      initial={reduce ? false : { opacity: 0, y: 16 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.4 }}
+      transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
+      className="rounded-2xl border border-primary/20 bg-primary/[0.04] p-4 sm:p-5"
+    >
+      {done ? (
+        <div className="flex items-center gap-3 py-1.5">
+          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary/15 text-primary">
+            <Check className="size-4" />
+          </span>
+          <div>
+            <p className="text-sm font-semibold">Got it. I&rsquo;m writing.</p>
+            <p className="text-xs text-muted-foreground">
+              Your posts will be in Review shortly. Drop another whenever.
+            </p>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-3 @[640px]/main:flex-row @[640px]/main:items-center @[640px]/main:gap-5">
+          <div className="@[640px]/main:shrink-0">
+            <p className="text-[10px] font-medium uppercase tracking-[0.13em] text-primary/80">
+              Got a minute?
+            </p>
+            <p className="mt-1 text-[1.05rem] font-semibold leading-tight tracking-tight">
+              Talk to me. I&rsquo;ll do the writing.
+            </p>
+            <p className="mt-0.5 text-xs text-muted-foreground @[640px]/main:max-w-[28ch]">
+              Drop a raw thought. Posts ready when you&rsquo;re free.
+            </p>
+          </div>
+
+          <div className="flex flex-1 items-end gap-2">
+            <textarea
+              ref={inputRef}
+              value={text}
+              onChange={(e) => {
+                setText(e.target.value)
+                lastSource.current = "text"
+              }}
+              onKeyDown={onKeyDown}
+              rows={1}
+              disabled={submitting || transcribing}
+              placeholder={
+                recording
+                  ? "Listening… tap the square when you're done"
+                  : transcribing
+                    ? "Transcribing…"
+                    : "A hiring lesson, a hot take, a win…"
+              }
+              className="min-h-10 flex-1 resize-none rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm outline-none placeholder:text-muted-foreground/60 focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-60"
+            />
+
+            <button
+              type="button"
+              onClick={() => (recording ? voice.stop() : void voice.start())}
+              disabled={submitting || transcribing}
+              aria-label={recording ? "Stop recording" : "Record a voice note"}
+              className={`grid size-10 shrink-0 place-items-center rounded-xl border transition-colors disabled:opacity-50 ${
+                recording
+                  ? "border-transparent bg-primary text-primary-foreground"
+                  : "border-border text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {transcribing ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : recording ? (
+                <Square className="size-4 fill-current" />
+              ) : (
+                <Mic className="size-4" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void submit(lastSource.current)}
+              disabled={!text.trim() || submitting || transcribing}
+              aria-label="Send thought"
+              className="grid size-10 shrink-0 place-items-center rounded-xl bg-foreground text-background transition-transform duration-200 ease-out active:scale-95 disabled:opacity-40"
+            >
+              {submitting ? <Loader2 className="size-4 animate-spin" /> : <ArrowUp className="size-4" />}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {(error || voice.error) && (
+        <p className="mt-2 text-xs text-destructive">{error ?? voice.error}</p>
+      )}
+    </motion.section>
+  )
+}

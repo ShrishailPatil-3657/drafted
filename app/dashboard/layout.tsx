@@ -2,6 +2,7 @@ import { redirect } from "next/navigation"
 import { createClient } from "@/lib/supabase/server"
 import { AppSidebar } from "@/components/app-sidebar"
 import { SiteHeader } from "@/components/site-header"
+import { MobileTabBar } from "@/components/drafted/mobile-tab-bar"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { PostHogIdentify } from "@/components/drafted/posthog-identify"
 
@@ -38,7 +39,7 @@ export default async function DashboardLayout({
     <SidebarProvider
       style={
         {
-          "--sidebar-width": "calc(var(--spacing) * 72)",
+          "--sidebar-width": "calc(var(--spacing) * 64)",
           "--header-height": "calc(var(--spacing) * 12)",
         } as React.CSSProperties
       }
@@ -51,10 +52,11 @@ export default async function DashboardLayout({
           avatar: profile?.avatar_url ?? "",
         }}
       />
-      <SidebarInset>
+      <SidebarInset className="pb-16 md:pb-0">
         <SiteHeader />
         {children}
       </SidebarInset>
+      <MobileTabBar />
     </SidebarProvider>
     </>
   )

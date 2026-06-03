@@ -14,6 +14,36 @@ export type Database = {
   }
   public: {
     Tables: {
+      captures: {
+        Row: {
+          created_at: string
+          id: string
+          raw_text: string
+          source: string
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          raw_text: string
+          source?: string
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          raw_text?: string
+          source?: string
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       generation_feedback: {
         Row: {
           angle: string | null
@@ -86,6 +116,7 @@ export type Database = {
       posts: {
         Row: {
           angle: string | null
+          capture_id: string | null
           content: string
           created_at: string
           followup_answer: string | null
@@ -105,6 +136,7 @@ export type Database = {
         }
         Insert: {
           angle?: string | null
+          capture_id?: string | null
           content?: string
           created_at?: string
           followup_answer?: string | null
@@ -124,6 +156,7 @@ export type Database = {
         }
         Update: {
           angle?: string | null
+          capture_id?: string | null
           content?: string
           created_at?: string
           followup_answer?: string | null
@@ -141,7 +174,15 @@ export type Database = {
           user_id?: string
           variations?: Json | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "posts_capture_id_fkey"
+            columns: ["capture_id"]
+            isOneToOne: false
+            referencedRelation: "captures"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       profiles: {
         Row: {

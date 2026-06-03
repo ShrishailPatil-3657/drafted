@@ -1,10 +1,13 @@
 'use server'
 
 import { cookies } from 'next/headers'
+import { after } from 'next/server'
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
 import {
   detectMentions,
+  generateDistinctPosts,
   generateFollowupQuestion,
   generatePostVariations,
   refinePostText,
@@ -92,6 +95,164 @@ export async function generateVariations(input: {
   } catch (err) {
     console.error('[generateVariations]', err)
     return { success: false, error: 'Generation failed. Give it another go.' }
+  }
+}
+
+// ─── Async capture: drop a thought now, posts generated in the background ────
+
+/**
+ * Background worker: turn one capture into several distinct review-ready posts.
+ * Uses the service-role client because it runs after the HTTP response (via
+ * `after()`), outside the user's request/session — every write is explicitly
+ * scoped to `userId`. On any failure the capture is marked `failed` so the UI
+ * can offer a retry.
+ */
+async function runCaptureGeneration(
+  captureId: string,
+  userId: string,
+  rawText: string
+): Promise<void> {
+  const admin = createAdminClient()
+  try {
+    const { data: vp } = await admin
+      .from('voice_profiles')
+      .select('generated_profile')
+      .eq('user_id', userId)
+      .maybeSingle()
+    const profile = (vp?.generated_profile as GeneratedVoiceProfile | null) ?? null
+
+    const posts = await generateDistinctPosts({ idea: rawText, profile })
+    if (posts.length === 0) throw new Error('generation returned no posts')
+
+    const rows: TablesInsert<'posts'>[] = posts.map((p) => ({
+      user_id: userId,
+      capture_id: captureId,
+      content: p.content,
+      angle: p.angle,
+      source_idea: rawText,
+      status: 'review',
+    }))
+    const { error: insErr } = await admin.from('posts').insert(rows)
+    if (insErr) throw insErr
+
+    await admin
+      .from('captures')
+      .update({ status: 'ready', updated_at: new Date().toISOString() })
+      .eq('id', captureId)
+  } catch (err) {
+    console.error('[runCaptureGeneration]', err)
+    await admin
+      .from('captures')
+      .update({ status: 'failed', updated_at: new Date().toISOString() })
+      .eq('id', captureId)
+  }
+}
+
+/**
+ * Save a raw thought instantly and kick off generation in the background so the
+ * founder is free to leave. Posts land in the review queue when ready.
+ */
+export async function createCapture(input: {
+  rawText: string
+  source: 'voice' | 'text'
+}): Promise<ActionResult<{ captureId: string }>> {
+  const { supabase, user } = await authed()
+  if (!user) return { success: false, error: 'Not authenticated' }
+  const rawText = input.rawText.trim()
+  if (!rawText) return { success: false, error: 'Tell me your thought first.' }
+
+  const { data, error } = await supabase
+    .from('captures')
+    .insert({ user_id: user.id, raw_text: rawText, source: input.source, status: 'processing' })
+    .select('id')
+    .single()
+
+  if (error || !data) {
+    console.error('[createCapture]', error)
+    return { success: false, error: 'Could not save your thought. Try again.' }
+  }
+
+  const captureId = data.id
+  const userId = user.id
+  // Runs after the response is sent — the founder never waits on generation.
+  after(() => runCaptureGeneration(captureId, userId, rawText))
+
+  revalidatePath('/dashboard')
+  return { success: true, data: { captureId } }
+}
+
+/** Retry generation for a capture that failed or is stuck processing. */
+export async function generateFromCapture(input: {
+  captureId: string
+}): Promise<ActionResult> {
+  const { supabase, user } = await authed()
+  if (!user) return { success: false, error: 'Not authenticated' }
+
+  const { data: capture, error } = await supabase
+    .from('captures')
+    .select('id, raw_text')
+    .eq('id', input.captureId)
+    .eq('user_id', user.id)
+    .single()
+  if (error || !capture) return { success: false, error: 'Could not find that thought.' }
+
+  await supabase
+    .from('captures')
+    .update({ status: 'processing', updated_at: new Date().toISOString() })
+    .eq('id', capture.id)
+    .eq('user_id', user.id)
+
+  const userId = user.id
+  const rawText = capture.raw_text
+  after(() => runCaptureGeneration(capture.id, userId, rawText))
+
+  revalidatePath('/dashboard')
+  revalidatePath('/dashboard/review')
+  return { success: true }
+}
+
+/**
+ * Rework a single post with a different angle and/or extra context, rewriting
+ * it in place. Reuses the distinct-post generator with a single angle so the
+ * founder can reshape a post from My Posts without starting over.
+ */
+export async function reworkPost(input: {
+  id: string
+  angle: string
+  extraContext?: string
+}): Promise<ActionResult<{ content: string }>> {
+  const { supabase, user } = await authed()
+  if (!user) return { success: false, error: 'Not authenticated' }
+
+  const { data: post, error } = await supabase
+    .from('posts')
+    .select('source_idea, content')
+    .eq('id', input.id)
+    .eq('user_id', user.id)
+    .single()
+  if (error || !post) return { success: false, error: 'Could not find that post.' }
+
+  const base = post.source_idea ?? post.content
+  const idea = [base, input.extraContext?.trim()].filter(Boolean).join('\n\nMore context: ')
+
+  try {
+    const profile = await loadVoiceProfile(supabase, user.id)
+    const [generated] = await generateDistinctPosts({ idea, profile, angles: [input.angle] })
+    const content = generated?.content?.trim()
+    if (!content) return { success: false, error: 'Rework came back empty. Try again.' }
+
+    const { error: updErr } = await supabase
+      .from('posts')
+      .update({ content, angle: input.angle })
+      .eq('id', input.id)
+      .eq('user_id', user.id)
+    if (updErr) return { success: false, error: 'Could not save the rework.' }
+
+    revalidatePath('/dashboard/posts')
+    return { success: true, data: { content } }
+  } catch (err) {
+    console.error('[reworkPost]', err)
+    return { success: false, error: 'Rework failed. Give it another go.' }
   }
 }
 

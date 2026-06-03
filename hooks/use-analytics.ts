@@ -4,6 +4,7 @@ import { usePostHog } from "posthog-js/react"
 
 // All product events in one place — add new events here, never inline.
 export type AnalyticsEvent =
+  | { event: "thought_captured"; source: "voice" | "text"; word_count: number }
   | { event: "post_compose_started"; angle: string; mode: "voice" | "text" }
   | { event: "post_followup_completed"; angle: string }
   | { event: "post_followup_skipped"; angle: string }

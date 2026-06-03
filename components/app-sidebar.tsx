@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/sidebar"
 import {
   PenLineIcon,
+  InboxIcon,
   FileTextIcon,
   MicIcon,
   ChartBarIcon,
@@ -29,6 +30,11 @@ const navMain = [
     title: "Create Post",
     url: "/dashboard/create",
     icon: <PenLineIcon />,
+  },
+  {
+    title: "Review",
+    url: "/dashboard/review",
+    icon: <InboxIcon />,
   },
   {
     title: "My Posts",
