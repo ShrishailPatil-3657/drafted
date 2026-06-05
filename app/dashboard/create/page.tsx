@@ -1,7 +1,10 @@
 import { redirect } from "next/navigation"
 import { createClient } from "@/lib/supabase/server"
 import { getLinkedInConnection } from "@/lib/linkedin/connection"
+import { getSubscriptionStatus } from "@/actions/stripe"
 import { CreatePostFlow } from "@/components/drafted/create/create-post-flow"
+import { UpgradeGate } from "@/components/drafted/upgrade-gate"
+import { FREE_POST_LIMIT } from "@/lib/payments/client"
 import type { GeneratedVoiceProfile } from "@/types/voice"
 
 export default async function CreatePostPage() {
@@ -11,11 +14,16 @@ export default async function CreatePostPage() {
   } = await supabase.auth.getUser()
   if (!user) redirect("/login")
 
-  const [{ data: profile }, { data: voice }, connection] = await Promise.all([
+  const [{ data: profile }, { data: voice }, connection, subscription] = await Promise.all([
     supabase.from("profiles").select("full_name, avatar_url").eq("id", user.id).single(),
     supabase.from("voice_profiles").select("generated_profile").eq("user_id", user.id).maybeSingle(),
     getLinkedInConnection(user.id),
+    getSubscriptionStatus(),
   ])
+
+  if (subscription?.isOverLimit) {
+    return <UpgradeGate postsGenerated={subscription.postsGenerated} limit={FREE_POST_LIMIT} />
+  }
 
   const vp = voice?.generated_profile as GeneratedVoiceProfile | null
   const headline = vp?.founder?.role

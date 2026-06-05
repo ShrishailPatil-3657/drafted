@@ -61,12 +61,12 @@ const navMain = [
 const navSecondary = [
   {
     title: "Settings",
-    url: "#",
+    url: "/dashboard/settings",
     icon: <Settings2Icon />,
   },
   {
     title: "Help",
-    url: "#",
+    url: "mailto:shrishail3657@gmail.com",
     icon: <CircleHelpIcon />,
   },
 ]
