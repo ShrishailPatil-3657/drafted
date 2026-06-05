@@ -1,29 +1,7 @@
 import 'server-only'
-import Stripe from 'stripe'
 
-const globalForStripe = globalThis as unknown as { stripe: Stripe }
+// Stripe is not the active payment provider — Lemon Squeezy is used instead.
+// This file is kept as a stub so any future Stripe integration can be added here
+// without touching other files. Do not import Stripe at module level.
 
-export const stripe =
-  globalForStripe.stripe ??
-  new Stripe(process.env.STRIPE_SECRET_KEY!, { typescript: true })
-
-if (process.env.NODE_ENV !== 'production') globalForStripe.stripe = stripe
-
-export const STRIPE_FREE_POST_LIMIT = 10
-
-export const PLANS = {
-  starter: {
-    name: 'Starter',
-    priceId: process.env.STRIPE_PRICE_ID_MONTHLY ?? '',
-    price: 97,
-    interval: 'month' as const,
-    features: [
-      'Unlimited LinkedIn posts',
-      'AI voice profile — trained on your writing',
-      'Async thought capture',
-      'Scheduling & publishing',
-      'Review queue',
-      'Analytics',
-    ],
-  },
-} as const
+export {}
