@@ -37,7 +37,10 @@ export function Greeting({
   const reduce = useReducedMotion()
   const [now, setNow] = React.useState<Date | null>(null)
 
-  // Render time client-side only to avoid hydration drift.
+  // Render time client-side only to avoid hydration drift. Setting state on
+  // mount is the intended pattern here; the rule's cascading-render concern
+  // doesn't apply to a one-time client-only read.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   React.useEffect(() => setNow(new Date()), [])
 
   const period = now ? periodFor(now.getHours()) : "day"

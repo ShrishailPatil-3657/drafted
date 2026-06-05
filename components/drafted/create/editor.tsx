@@ -5,6 +5,7 @@ import { Calendar, Check, ImagePlus, Mic, Scissors, Sparkles, Square, X } from "
 import { LinkedInPreview } from "./linkedin-preview"
 import { TagPanel, type TagCandidate } from "./tag-panel"
 import { useVoiceCapture } from "./use-voice-capture"
+import { SchedulePicker } from "./schedule-picker"
 import type { PostMention } from "@/actions/posts"
 
 const LINKEDIN_LIMIT = 3000
@@ -64,7 +65,6 @@ export function Editor({
 }) {
   const fileInputRef = React.useRef<HTMLInputElement>(null)
   const [showSchedule, setShowSchedule] = React.useState(false)
-  const [when, setWhen] = React.useState("")
   const { status, start, stop } = useVoiceCapture((text) =>
     setContent(content ? `${content.trim()}\n\n${text}` : text)
   )
@@ -212,21 +212,14 @@ export function Editor({
       </div>
 
       {showSchedule && (
-        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-background/40 p-3">
-          <input
-            type="datetime-local"
-            value={when}
-            onChange={(e) => setWhen(e.target.value)}
-            className="rounded-lg border border-border/70 bg-card px-3 py-1.5 text-sm text-foreground outline-none focus:border-foreground/30"
-          />
-          <button
-            onClick={() => when && onSchedule(new Date(when).toISOString())}
-            disabled={!when || scheduling}
-            className="rounded-full bg-foreground px-4 py-1.5 text-sm font-semibold text-background disabled:opacity-40"
-          >
-            {scheduling ? "Scheduling…" : "Confirm schedule"}
-          </button>
-        </div>
+        <SchedulePicker
+          onConfirm={(iso) => {
+            onSchedule(iso)
+            setShowSchedule(false)
+          }}
+          onCancel={() => setShowSchedule(false)}
+          busy={scheduling}
+        />
       )}
     </section>
   )

@@ -33,7 +33,7 @@ export type NextMove = {
   queue: {
     drafts: number
     scheduledThisWeek: number
-    lastPublishedDaysAgo: number
+    lastPublishedDaysAgo: number | null
     pendingReview: number
   }
 } | null

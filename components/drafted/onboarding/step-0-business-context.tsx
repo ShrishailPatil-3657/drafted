@@ -57,7 +57,7 @@ export function Step0BusinessContext({ value, initialName, onChange }: Props) {
       <div>
         <p className="text-xs text-zinc-400 uppercase tracking-[0.08em] mb-1">About you</p>
         <h2 className="font-display text-[1.75rem] font-semibold text-zinc-900 tracking-tight leading-[1.2]">
-          Let's start with the basics.
+          Let&rsquo;s start with the basics.
         </h2>
         <p className="text-zinc-500 text-base leading-relaxed mt-2">
           We use this to personalise every post we generate.

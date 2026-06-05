@@ -17,6 +17,10 @@ function StreamingText({ text, isStreaming }: { text: string; isStreaming: boole
   const [chunk, setChunk] = useState('')
   const [chunkKey, setChunkKey] = useState(0)
 
+  // Splits the streaming `text` prop into a stable prefix + newly-arrived chunk
+  // for the typewriter animation. This syncs an external stream into state, so
+  // setState here is intended.
+  /* eslint-disable react-hooks/set-state-in-effect */
   useLayoutEffect(() => {
     const prev = prevRef.current
     prevRef.current = text
@@ -41,6 +45,7 @@ function StreamingText({ text, isStreaming }: { text: string; isStreaming: boole
       setChunkKey((k) => k + 1)
     }
   }, [text])
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   return (
     <p className="text-zinc-100 text-sm leading-[1.85] whitespace-pre-wrap">
@@ -90,8 +95,10 @@ export function RightPanelPostPreview({
   const finishLottieRef = useRef<LottieRefCurrentProps>(null)
   const [localShowLive, setLocalShowLive] = useState(false)
 
-  // Reset to orb each time a new generation starts
+  // Reset to orb each time a new generation starts (syncs external generating
+  // state into local view state).
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (isGenerating) setLocalShowLive(false)
   }, [isGenerating])
 

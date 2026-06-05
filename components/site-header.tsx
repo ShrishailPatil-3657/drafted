@@ -21,6 +21,9 @@ function ThemeToggle() {
   const [mounted, setMounted] = useState(false)
   const { theme, setTheme } = useTheme()
 
+  // Standard next-themes mounted guard: flip a flag once after hydration so the
+  // theme toggle only renders client-side. Setting state on mount is intended.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => setMounted(true), [])
 
   if (!mounted) return <div className="h-8 w-8" />

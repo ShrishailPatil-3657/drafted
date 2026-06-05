@@ -315,6 +315,49 @@ Output only the 3 posts and the separators. No numbering, no labels, no commenta
   return variations.slice(0, 3)
 }
 
+/**
+ * Async capture: turn ONE raw thought into several DISTINCT posts, each using a
+ * different angle, in the founder's voice. One model call returns them all.
+ * Returns `{ angle, content }[]` mapped by the order of `angles`.
+ */
+const DISTINCT_ANGLES = ['story', 'lesson', 'hot_take', 'playbook'] as const
+
+export async function generateDistinctPosts(input: {
+  idea: string
+  profile: GeneratedVoiceProfile | null
+  /** Override the default spread of angles; defaults to 4 distinct ones. */
+  angles?: string[]
+}): Promise<{ angle: string; content: string }[]> {
+  const angles = input.angles?.length ? input.angles : [...DISTINCT_ANGLES]
+  const numbered = angles.map((a, i) => `${i + 1}. ${angleInstruction(a)}`).join('\n')
+
+  const prompt = `Write ${angles.length} distinctly different LinkedIn posts from this one raw thought. Each must stand on its own, with a different hook and a different structure, so the founder has several ways to show up.
+
+Their raw thought: ${input.idea}
+
+Write them in this exact order, one post per angle:
+${numbered}
+
+Separate each post with a line containing only: <<<POST>>>
+Output only the ${angles.length} posts and the separators. No numbering, no labels, no commentary.`
+
+  const { text } = await generateText({
+    model: groq(MODEL),
+    system: buildVoiceSystemPrompt(input.profile),
+    prompt,
+  })
+
+  const parts = text
+    .split(/<<<\s*POST\s*>>>/i)
+    .map((p) => p.trim())
+    .filter(Boolean)
+
+  // Map each returned post to its angle by position. If the model ignored the
+  // delimiter we keep the single block under the first angle rather than lose it.
+  const posts = (parts.length >= 2 ? parts : [text.trim()]).slice(0, angles.length)
+  return posts.map((content, i) => ({ angle: angles[i] ?? angles[0] ?? 'raw', content }))
+}
+
 /** Pull proper names of specific people / companies mentioned in a post. */
 export async function detectMentions(content: string): Promise<string[]> {
   if (!content.trim()) return []
