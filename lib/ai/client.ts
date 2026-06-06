@@ -117,15 +117,27 @@ export function buildVoicePreviewPrompt(answers: VoiceAnswers): {
         ? '300–500 words'
         : '150–300 words'
 
+  // FIX 1: Tightened system prompt with hook rules, em dash ban, and banned openers
   const system = `You are a ghostwriter for B2B founders on LinkedIn. Write exactly in the founder's voice — not polished, not generic, not template-like. Match their sentence structure, word choice, and rhythm exactly.
 
 Rules:
 - ${wordCountRule} — strictly respect this length
 - No hashtags unless they use them in their own writing
-- No "excited to share", "game-changer", "synergy", "leverage", "unlock", "journey", "empower" — ever
+- No em dashes — use periods or commas instead
+- Never use: excited to share, game-changer, synergy, leverage, unlock, journey, empower, realized, I've been thinking, Here's the thing, Let me be honest, It's no secret, The truth is, transformative, impactful, revolutionary
 - No corporate speak
 - Write one complete, publishable LinkedIn post
-- Output the post text only — no title, no label, no explanation${rawPostsSample ? '\n- Mirror the writing style of their sample posts closely' : ''}`
+- Output the post text only — no title, no label, no explanation${rawPostsSample ? '\n- Mirror the writing style of their sample posts closely' : ''}
+
+LinkedIn formatting:
+- First line is the hook — short, punchy, stands alone (this is what shows before "...see more")
+- Hook must NOT start with "I realized", "I've been", "Here's", "Did you know", or a question
+- Hook must state the tension or truth directly — not set it up
+- Blank line between every paragraph — no wall-of-text
+- Max 2–3 lines per paragraph
+- No markdown: no **, no ##, no bullet hyphens — LinkedIn renders them as literal characters
+- No hashtags unless the founder's own writing samples use them
+- The last line must land harder than everything above it — make it specific, not a summary`
 
   const prompt = `Write a LinkedIn post for this founder.
 
@@ -145,6 +157,7 @@ export function streamVoicePreview(answers: VoiceAnswers) {
   })
 }
 
+// FIX 2: Refine prompt now preserves rhythm, white space, and enforces a strong landing line
 export function buildVoiceRefinePrompt(
   currentPost: string,
   answers: VoiceAnswers
@@ -179,9 +192,12 @@ export function buildVoiceRefinePrompt(
 
 Rules:
 - Preserve the core idea, specific details, and the founder's voice
+- Preserve short sentence rhythm and intentional white space — do not merge lines into paragraphs
 - Remove any banned language or phrases
+- No em dashes — use periods or commas instead
 - Adjust length to ${wordCountRule}${rawPostsSample ? '\n- Adjust style to match the writing samples' : ''}
 - No hashtags unless present in the original
+- The last line must land harder than everything above it — do not soften it, do not summarize
 - Output the edited post text only — no commentary, no label, no explanation`
 
   const constraintParts = [neverSayLine, lengthLine].filter(Boolean)
@@ -220,17 +236,48 @@ Rules:
 
 // ─── Create Post: voice-aware generation + draw-out follow-up ────────────────
 
+// FIX 3: Expanded global banned list — kills the most common AI opener patterns
 const GLOBAL_BANNED =
-  'game-changer, powerful, seamless, leverage, synergy, excited to share, thrilled to announce, revolutionary, best-in-class, cutting-edge, robust, holistic, empower, supercharge, unlock, journey, ecosystem, paradigm, disruptive'
+  'game-changer, powerful, seamless, leverage, synergy, excited to share, thrilled to announce, revolutionary, best-in-class, cutting-edge, robust, holistic, empower, supercharge, unlock, journey, ecosystem, paradigm, disruptive, realized, I\'ve been thinking, Here\'s the thing, Let me be honest, It\'s no secret, The truth is, transformative, impactful, In a world where, What if I told you, This is your sign'
+
+export type FeedbackLearnings = {
+  insights: string[]
+  avoid: string[]
+  examples_of_what_works: string[]
+}
 
 /** System prompt that pins the model to the founder's saved voice profile. */
-export function buildVoiceSystemPrompt(profile: GeneratedVoiceProfile | null): string {
+export function buildVoiceSystemPrompt(
+  profile: GeneratedVoiceProfile | null,
+  feedbackLearnings?: FeedbackLearnings | null,
+  examplePosts?: string[]
+): string {
+  // FIX 4: Stronger hook rules added to format rules block (applied everywhere)
+  const formatRules = [
+    '- First line is the hook — short, punchy, stands alone (this is what shows before "...see more")',
+    '- Hook must NOT start with "I realized", "I\'ve been", "Here\'s", "Did you know", or a question',
+    '- Hook must state the tension or truth directly — not set it up',
+    '- Blank line between every paragraph — no wall-of-text',
+    '- Max 2–3 lines per paragraph',
+    '- No markdown: no **, no ##, no bullet hyphens — LinkedIn renders them as literal characters',
+    '- No hashtags unless the founder\'s own writing samples use them',
+    '- The last line must land harder than everything above it — make it specific, not a summary',
+  ]
+
+  // FIX 5: Tightened fallback for no-profile case — no longer generic
   if (!profile) {
-    return `You are a ghostwriter for a B2B founder on LinkedIn. Write in a direct, human, founder-to-founder voice. No corporate speak, no clichés. Never use: ${GLOBAL_BANNED}. Output the post text only, no labels or commentary.`
+    return [
+      `You are a ghostwriter for a B2B founder on LinkedIn. Write in a direct, human, founder-to-founder voice. Short sentences. White space between every thought. No corporate speak, no clichés, no em dashes. Never use: ${GLOBAL_BANNED}. Output the post text only, no labels or commentary.`,
+      '',
+      'LinkedIn formatting:',
+      ...formatRules,
+    ].join('\n')
   }
+
   const v = profile.voice
   const lengthRule =
     v.post_length === 'concise' ? 'under 150 words' : v.post_length === 'long-form' ? '300–500 words' : '150–300 words'
+
   const lines = [
     `You are a ghostwriter for ${profile.founder.name || 'a founder'}${profile.founder.role ? `, ${profile.founder.role}` : ''}${profile.company.name ? ` at ${profile.company.name}` : ''}. Write LinkedIn posts in their exact voice — not polished, not generic, not template-like.`,
     v.style_descriptors?.length ? `Voice: ${v.style_descriptors.join(', ')}.` : '',
@@ -242,14 +289,41 @@ export function buildVoiceSystemPrompt(profile: GeneratedVoiceProfile | null): s
     'Rules:',
     `- ${lengthRule}, strictly`,
     '- Sound like a real founder talking to other founders, not a marketer',
-    '- No hashtags unless they use them in their own writing',
+    '- No em dashes — use periods or commas instead',
     `- Never use: ${[...(v.never_say ?? []), GLOBAL_BANNED].filter(Boolean).join(', ')}`,
-    '- No em dashes; use periods or commas',
     '- Output the post text only — no title, no label, no explanation',
-  ].filter(Boolean)
+    '',
+    'LinkedIn formatting:',
+    ...formatRules,
+  ].filter((l) => l !== undefined)
+
+  if (feedbackLearnings) {
+    const { insights, avoid, examples_of_what_works } = feedbackLearnings
+    const learningLines: string[] = ['', 'What works for this founder (learned from their rated posts):']
+    if (insights.length) learningLines.push(...insights.map((s) => `- ${s}`))
+    if (avoid.length) {
+      learningLines.push('Avoid:')
+      learningLines.push(...avoid.map((s) => `- ${s}`))
+    }
+    if (examples_of_what_works.length) {
+      learningLines.push('Patterns that land:')
+      learningLines.push(...examples_of_what_works.map((s) => `- ${s}`))
+    }
+    lines.push(...learningLines)
+  }
+
+  if (examplePosts && examplePosts.length > 0) {
+    lines.push('', 'Posts that resonated with this founder\'s audience — study the rhythm, structure, and opening:')
+    examplePosts.forEach((p) => {
+      lines.push(p)
+      lines.push('---')
+    })
+  }
+
   return lines.join('\n')
 }
 
+// FIX 6: Follow-up question prompt now bans therapy-style questions and demands specificity
 /** One sharp draw-out question to surface the hook before writing. */
 export async function generateFollowupQuestion(input: {
   idea: string
@@ -259,12 +333,13 @@ export async function generateFollowupQuestion(input: {
   const { text } = await generateText({
     model: groq(MODEL),
     system:
-      'You are a sharp LinkedIn ghostwriter. The most specific moment is almost always the best hook. Ask ONE short question (under 20 words) that pulls out the most vivid, specific detail of the founder\'s idea. Output only the question, no preamble.',
-    prompt: `Angle: ${input.angle}\nTheir idea: "${input.idea}"\n\nAsk the one question that finds the hook.`,
+      'You are a sharp LinkedIn ghostwriter. The most specific moment is almost always the best hook. Ask ONE short question (under 20 words) that pulls out the most vivid, specific detail of the founder\'s idea. Never ask "why does this matter to you", "what\'s your goal", or any question that invites a vague or emotional answer — those are therapy questions, not hook-finding questions. Ask for a specific moment, number, decision, or turning point. Output only the question, no preamble.',
+    prompt: `Angle: ${input.angle}\nTheir idea: "${input.idea}"\n\nAsk the one question that finds the sharpest, most concrete hook.`,
   })
   return text.trim().replace(/^["']|["']$/g, '')
 }
 
+// FIX 7: generatePostVariations now enforces distinct hooks across all three drafts
 /** Generate 3 distinctly different posts on the same idea, in the founder's voice. */
 export async function generatePostVariations(input: {
   idea: string
@@ -276,6 +351,8 @@ export async function generatePostVariations(input: {
   /** The earlier drafts, so the model improves instead of repeating them. */
   previous?: string[]
   profile: GeneratedVoiceProfile | null
+  feedbackLearnings?: FeedbackLearnings | null
+  examplePosts?: string[]
 }): Promise<string[]> {
   const detail =
     input.followupAnswer && input.followupAnswer.trim()
@@ -291,17 +368,24 @@ export async function generatePostVariations(input: {
         }\nApply the requested changes to all 3 new drafts.`
       : ''
 
-  const prompt = `Write 3 distinctly different LinkedIn posts about this idea. Each must use a different hook and a different structure, so the founder can choose the one that sounds most like them.
+  const prompt = `Write 3 distinctly different LinkedIn posts about this idea. Each must use a completely different hook — different first word, different structure, different angle on the same idea — so the founder can choose the one that sounds most like them.
 
 Angle: ${angleInstruction(input.angle)}
 Their idea: ${input.idea}${detail}${revision}
+
+Requirements for the 3 drafts:
+- Draft 1: open with the outcome or the end state — drop the reader into the result first
+- Draft 2: open with the specific moment or decision — the before/after, the turn
+- Draft 3: open with the tension or the counterintuitive truth — the thing that makes people stop scrolling
+
+None of the three posts should open with the same first word or use the same sentence structure in the hook.
 
 Separate the 3 posts with a line containing only: <<<POST>>>
 Output only the 3 posts and the separators. No numbering, no labels, no commentary.`
 
   const { text } = await generateText({
     model: groq(MODEL),
-    system: buildVoiceSystemPrompt(input.profile),
+    system: buildVoiceSystemPrompt(input.profile, input.feedbackLearnings, input.examplePosts),
     prompt,
   })
 
@@ -320,30 +404,34 @@ Output only the 3 posts and the separators. No numbering, no labels, no commenta
  * different angle, in the founder's voice. One model call returns them all.
  * Returns `{ angle, content }[]` mapped by the order of `angles`.
  */
-const DISTINCT_ANGLES = ['story', 'lesson', 'hot_take', 'playbook'] as const
+const DISTINCT_ANGLES = ['story', 'lesson', 'hot_take'] as const
 
 export async function generateDistinctPosts(input: {
   idea: string
   profile: GeneratedVoiceProfile | null
   /** Override the default spread of angles; defaults to 4 distinct ones. */
   angles?: string[]
+  feedbackLearnings?: FeedbackLearnings | null
+  examplePosts?: string[]
 }): Promise<{ angle: string; content: string }[]> {
   const angles = input.angles?.length ? input.angles : [...DISTINCT_ANGLES]
   const numbered = angles.map((a, i) => `${i + 1}. ${angleInstruction(a)}`).join('\n')
 
-  const prompt = `Write ${angles.length} distinctly different LinkedIn posts from this one raw thought. Each must stand on its own, with a different hook and a different structure, so the founder has several ways to show up.
+  const prompt = `Write ${angles.length} distinctly different LinkedIn posts from this one raw thought. Each must stand on its own, with a completely different hook — different first word, different structure, different angle on the same idea — so the founder has genuinely different ways to show up.
 
 Their raw thought: ${input.idea}
 
 Write them in this exact order, one post per angle:
 ${numbered}
 
+No two posts should open with the same first word or the same sentence structure.
+
 Separate each post with a line containing only: <<<POST>>>
 Output only the ${angles.length} posts and the separators. No numbering, no labels, no commentary.`
 
   const { text } = await generateText({
     model: groq(MODEL),
-    system: buildVoiceSystemPrompt(input.profile),
+    system: buildVoiceSystemPrompt(input.profile, input.feedbackLearnings, input.examplePosts),
     prompt,
   })
 
@@ -382,13 +470,64 @@ export async function refinePostText(input: {
     model: groq(MODEL),
     system: `${buildVoiceSystemPrompt(input.profile)}
 
-You are editing an existing post, not rewriting it from scratch. Preserve the core idea, the specific details, and the founder's voice. Output only the edited post text.`,
+You are editing an existing post, not rewriting it from scratch. Preserve the core idea, the specific details, the short sentence rhythm, and the intentional white space. The last line must land harder than everything above it — do not soften it. Output only the edited post text.`,
     prompt: `Edit this post: ${input.instruction}
 
 Post:
 ${input.content}`,
   })
   return text.trim()
+}
+
+export async function enrichVoiceProfileFromFeedback(input: {
+  goodPosts: string[]
+  badPosts: string[]
+  dislikes: string[]
+  currentLearnings: string | null
+}): Promise<FeedbackLearnings> {
+  const goodSection = input.goodPosts.length
+    ? `Posts the founder approved (rated good):\n${input.goodPosts.map((p, i) => `[${i + 1}] ${p}`).join('\n\n')}`
+    : 'No approved posts yet.'
+  const badSection = input.badPosts.length
+    ? `Posts the founder rejected (rated bad):\n${input.badPosts.map((p, i) => `[${i + 1}] ${p}`).join('\n\n')}`
+    : ''
+  const dislikeSection = input.dislikes.length
+    ? `Drafts the founder disliked (from generation):\n${input.dislikes.map((p, i) => `[${i + 1}] ${p}`).join('\n\n')}`
+    : ''
+  const priorSection = input.currentLearnings
+    ? `Prior learnings (refine, don't overwrite wholesale):\n${input.currentLearnings}`
+    : ''
+
+  const { text } = await generateText({
+    model: groq(MODEL),
+    system: `You are analyzing a founder's content feedback to extract what works and what to avoid. Be specific and concrete. Output valid JSON only — no markdown, no code fences, no commentary.`,
+    prompt: `Analyze this founder's content signals and output a JSON object with exactly these three keys:
+- "insights": array of up to 5 specific strings about what structural/tonal patterns make their good posts work
+- "avoid": array of up to 5 specific strings about what makes their bad/disliked posts miss
+- "examples_of_what_works": array of up to 5 specific strings about patterns worth repeating
+
+${goodSection}
+
+${badSection}
+
+${dislikeSection}
+
+${priorSection}
+
+Return only the JSON object. Example format: {"insights":["..."],"avoid":["..."],"examples_of_what_works":["..."]}`,
+  })
+
+  try {
+    const cleaned = text.trim().replace(/^```(?:json)?\n?/, '').replace(/\n?```$/, '')
+    const parsed = JSON.parse(cleaned) as Partial<FeedbackLearnings>
+    return {
+      insights: Array.isArray(parsed.insights) ? parsed.insights.slice(0, 5) : [],
+      avoid: Array.isArray(parsed.avoid) ? parsed.avoid.slice(0, 5) : [],
+      examples_of_what_works: Array.isArray(parsed.examples_of_what_works) ? parsed.examples_of_what_works.slice(0, 5) : [],
+    }
+  } catch {
+    return { insights: [], avoid: [], examples_of_what_works: [] }
+  }
 }
 
 export async function generateReactiveMessage(

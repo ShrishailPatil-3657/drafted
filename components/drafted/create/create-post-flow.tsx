@@ -23,6 +23,7 @@ import {
   searchMentions,
   type PostMention,
 } from "@/actions/posts"
+import type { MonthlyUsage } from "@/lib/usage"
 
 type Stage = "compose" | "followup" | "variations" | "editor" | "done"
 type Mode = "voice" | "text"
@@ -38,10 +39,12 @@ export function CreatePostFlow({
   author,
   linkedinConnected,
   hasVoiceProfile,
+  usage,
 }: {
   author: { name: string; headline: string; avatarUrl?: string | null }
   linkedinConnected: boolean
   hasVoiceProfile: boolean
+  usage?: MonthlyUsage
 }) {
   const router = useRouter()
   const { capture } = useAnalytics()
@@ -290,12 +293,43 @@ export function CreatePostFlow({
   }
 
   const activeStepIndex = STEPS.findIndex((s) => s.key === stage)
+  const ideasLeft = usage && !usage.isPaid ? Math.max(0, usage.ideasLimit - usage.ideasUsed) : null
+  const isBlocked = ideasLeft !== null && ideasLeft === 0
+
+  if (isBlocked) {
+    return (
+      <div className="mx-auto flex min-h-[60vh] max-w-md flex-col items-center justify-center px-4 text-center">
+        <div className="mb-4 grid size-14 place-items-center rounded-2xl bg-zinc-800">
+          <span className="text-2xl font-bold text-zinc-400">30</span>
+        </div>
+        <h2 className="font-display text-xl font-semibold tracking-tight">Ideas used up this month</h2>
+        <p className="mt-2 text-sm text-muted-foreground">
+          You&apos;ve used all 30 ideas for {new Date().toLocaleString("default", { month: "long" })}.
+          Resets on the 1st.
+        </p>
+        <a
+          href="/pricing"
+          className="mt-6 inline-flex items-center gap-2 rounded-full bg-zinc-50 px-5 py-2.5 text-sm font-semibold text-zinc-950 transition-transform active:scale-95"
+        >
+          Upgrade for unlimited
+        </a>
+        <p className="mt-3 text-xs text-zinc-600">$97/month · Cancel any time</p>
+      </div>
+    )
+  }
 
   return (
     <div className="mx-auto w-full max-w-4xl px-4 py-8 lg:py-10">
-      <header className="mb-6">
-        <h1 className="font-display text-2xl font-semibold tracking-tight">Create a post</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Talk it out. We&rsquo;ll write it in your voice.</p>
+      <header className="mb-6 flex items-start justify-between gap-4">
+        <div>
+          <h1 className="font-display text-2xl font-semibold tracking-tight">Create a post</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Talk it out. We&rsquo;ll write it in your voice.</p>
+        </div>
+        {ideasLeft !== null && ideasLeft <= 5 && (
+          <span className="shrink-0 rounded-full border border-border/60 px-3 py-1 text-xs font-medium text-muted-foreground">
+            {ideasLeft} idea{ideasLeft === 1 ? "" : "s"} left
+          </span>
+        )}
       </header>
 
       {/* stepper */}

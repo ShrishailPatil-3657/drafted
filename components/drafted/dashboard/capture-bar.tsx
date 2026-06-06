@@ -1,17 +1,25 @@
 "use client"
 
+import Link from "next/link"
 import { useRef, useState } from "react"
 import { motion, useReducedMotion } from "framer-motion"
 import { ArrowUp, Check, Loader2, Mic, Square } from "lucide-react"
 import { createCapture } from "@/actions/posts"
 import { useVoiceCapture } from "@/components/drafted/create/use-voice-capture"
 import { useAnalytics } from "@/hooks/use-analytics"
+import type { MonthlyUsage } from "@/lib/usage"
 
 /**
  * Slim full-width capture bar for the dashboard. Drop a raw thought — type it or
  * talk it — and we generate posts in the background. The founder never waits.
  */
-export function CaptureBar({ onCapture }: { onCapture?: () => void }) {
+export function CaptureBar({
+  onCapture,
+  usage,
+}: {
+  onCapture?: () => void
+  usage?: MonthlyUsage
+}) {
   const [text, setText] = useState("")
   const [submitting, setSubmitting] = useState(false)
   const [done, setDone] = useState(false)
@@ -30,9 +38,12 @@ export function CaptureBar({ onCapture }: { onCapture?: () => void }) {
   const recording = voice.status === "recording"
   const transcribing = voice.status === "transcribing"
 
+  const ideasLeft = usage && !usage.isPaid ? Math.max(0, usage.ideasLimit - usage.ideasUsed) : null
+  const isBlocked = ideasLeft !== null && ideasLeft === 0
+
   async function submit(source: "voice" | "text") {
     const raw = text.trim()
-    if (!raw || submitting) return
+    if (!raw || submitting || isBlocked) return
     setSubmitting(true)
     setError(null)
     const res = await createCapture({ rawText: raw, source })
@@ -53,6 +64,33 @@ export function CaptureBar({ onCapture }: { onCapture?: () => void }) {
       e.preventDefault()
       void submit("text")
     }
+  }
+
+  if (isBlocked) {
+    return (
+      <motion.section
+        initial={reduce ? false : { opacity: 0, y: 16 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true, amount: 0.4 }}
+        transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
+        className="rounded-2xl border border-border/60 bg-zinc-900/40 p-4 sm:p-5"
+      >
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <p className="text-sm font-semibold text-zinc-200">30 ideas used this month</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Resets on the 1st.{" "}
+              <Link href="/pricing" className="text-primary underline underline-offset-2">
+                Upgrade for unlimited
+              </Link>
+            </p>
+          </div>
+          <div className="shrink-0 rounded-full border border-border/60 px-3 py-1 text-xs font-medium text-muted-foreground">
+            0 left
+          </div>
+        </div>
+      </motion.section>
+    )
   }
 
   return (
@@ -78,9 +116,16 @@ export function CaptureBar({ onCapture }: { onCapture?: () => void }) {
       ) : (
         <div className="flex flex-col gap-3 @[640px]/main:flex-row @[640px]/main:items-center @[640px]/main:gap-5">
           <div className="@[640px]/main:shrink-0">
-            <p className="text-[10px] font-medium uppercase tracking-[0.13em] text-primary/80">
-              Got a minute?
-            </p>
+            <div className="flex items-center gap-2">
+              <p className="text-[10px] font-medium uppercase tracking-[0.13em] text-primary/80">
+                Got a minute?
+              </p>
+              {ideasLeft !== null && (
+                <span className="rounded-full border border-border/60 px-2 py-0.5 text-[0.6rem] font-medium text-muted-foreground/70">
+                  {ideasLeft} idea{ideasLeft === 1 ? "" : "s"} left
+                </span>
+              )}
+            </div>
             <p className="mt-1 text-[1.05rem] font-semibold leading-tight tracking-tight">
               Talk to me. I&rsquo;ll do the writing.
             </p>

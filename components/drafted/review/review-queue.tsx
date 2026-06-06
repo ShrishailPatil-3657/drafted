@@ -7,11 +7,13 @@ import {
   CalendarClock,
   Check,
   Loader2,
+  Mic,
   Pencil,
   PenLine,
   RotateCw,
   Send,
   Sparkles,
+  Square,
   Trash2,
   X,
 } from "lucide-react"
@@ -20,12 +22,14 @@ import {
   generateFollowup,
   generateFromCapture,
   publishPost,
+  recordDislike,
   refinePost,
   saveDraft,
   schedulePost,
 } from "@/actions/posts"
 import { angleLabel } from "@/lib/create/angles"
 import { SchedulePicker } from "@/components/drafted/create/schedule-picker"
+import { useVoiceCapture } from "@/components/drafted/create/use-voice-capture"
 
 type CaptureRow = {
   id: string
@@ -225,6 +229,12 @@ function PostCard({
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
+  const voice = useVoiceCapture((transcript) => {
+    setAnswer((prev) => (prev ? `${prev} ${transcript}` : transcript))
+  })
+  const recording = voice.status === "recording"
+  const transcribing = voice.status === "transcribing"
+
   async function run<T>(key: string, fn: () => Promise<T>) {
     setBusy(key)
     setError(null)
@@ -293,6 +303,11 @@ function PostCard({
 
   async function reject() {
     await run("reject", async () => {
+      await recordDislike({
+        variationText: post.content,
+        angle: post.angle ?? undefined,
+        idea: post.source_idea ?? undefined,
+      })
       const res = await deletePost({ id: post.id })
       if (res.success) onRemove()
       else setError(res.error)
@@ -322,7 +337,7 @@ function PostCard({
       )}
 
       {mode === "sharpening" && (
-        <div className="mt-3 rounded-xl border border-primary/20 bg-primary/[0.04] p-3">
+        <div className="mt-3 rounded-xl border border-primary/20 bg-primary/4 p-3">
           {busy === "sharpen" && !question ? (
             <p className="flex items-center gap-2 text-sm text-muted-foreground">
               <Loader2 className="size-4 animate-spin" /> Finding the sharpest question…
@@ -330,13 +345,42 @@ function PostCard({
           ) : (
             <>
               <p className="text-sm font-medium">{question}</p>
-              <textarea
-                value={answer}
-                onChange={(e) => setAnswer(e.target.value)}
-                rows={2}
-                placeholder="Your answer — a specific detail works best"
-                className="mt-2 w-full resize-none rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-              />
+              <div className="mt-2 flex items-end gap-2">
+                <textarea
+                  value={answer}
+                  onChange={(e) => setAnswer(e.target.value)}
+                  rows={2}
+                  disabled={transcribing}
+                  placeholder={
+                    recording
+                      ? "Listening… tap the square when done"
+                      : transcribing
+                        ? "Transcribing…"
+                        : "Your answer — a specific detail works best"
+                  }
+                  className="flex-1 resize-none rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-60"
+                />
+                <button
+                  type="button"
+                  onClick={() => (recording ? voice.stop() : void voice.start())}
+                  disabled={transcribing}
+                  aria-label={recording ? "Stop recording" : "Speak your answer"}
+                  className={`mb-0.5 grid size-9 shrink-0 place-items-center rounded-lg border transition-colors disabled:opacity-50 ${
+                    recording
+                      ? "border-transparent bg-primary text-primary-foreground"
+                      : "border-border text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {transcribing ? (
+                    <Loader2 className="size-3.5 animate-spin" />
+                  ) : recording ? (
+                    <Square className="size-3.5 fill-current" />
+                  ) : (
+                    <Mic className="size-3.5" />
+                  )}
+                </button>
+              </div>
+              {voice.error && <p className="mt-1 text-xs text-destructive">{voice.error}</p>}
               <div className="mt-2 flex gap-2">
                 <PillBtn onClick={applySharpen} disabled={!answer.trim() || busy === "apply"} primary>
                   {busy === "apply" ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}

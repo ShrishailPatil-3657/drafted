@@ -6,6 +6,7 @@ import { ArrowRight, ArrowUp, Check, Keyboard, Loader2, Mic, Square } from "luci
 import { createCapture } from "@/actions/posts"
 import { useVoiceCapture } from "@/components/drafted/create/use-voice-capture"
 import { useAnalytics } from "@/hooks/use-analytics"
+import type { MonthlyUsage } from "@/lib/usage"
 
 type ReviewPeek = {
   count: number
@@ -18,7 +19,15 @@ type ReviewPeek = {
  * behind the Stats tab, not here. Shown only below md; desktop keeps the full
  * dashboard.
  */
-export function MobileHome({ name, review }: { name: string; review: ReviewPeek }) {
+export function MobileHome({
+  name,
+  review,
+  usage,
+}: {
+  name: string
+  review: ReviewPeek
+  usage?: MonthlyUsage
+}) {
   const [text, setText] = useState("")
   const [typing, setTyping] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -35,10 +44,12 @@ export function MobileHome({ name, review }: { name: string; review: ReviewPeek 
 
   const recording = voice.status === "recording"
   const transcribing = voice.status === "transcribing"
+  const ideasLeft = usage && !usage.isPaid ? Math.max(0, usage.ideasLimit - usage.ideasUsed) : null
+  const isBlocked = ideasLeft !== null && ideasLeft === 0
 
   async function submit() {
     const raw = text.trim()
-    if (!raw || submitting) return
+    if (!raw || submitting || isBlocked) return
     setSubmitting(true)
     setError(null)
     const res = await createCapture({ rawText: raw, source: lastSource.current })
@@ -59,14 +70,39 @@ export function MobileHome({ name, review }: { name: string; review: ReviewPeek 
       <p className="text-[10px] font-medium uppercase tracking-[0.13em] text-muted-foreground/70">
         {greetingLine()}, {name}
       </p>
-      <h1 className="mt-1 text-xl font-semibold tracking-tight">Talk to me.</h1>
+      <div className="mt-1 flex items-center gap-2">
+        <h1 className="text-xl font-semibold tracking-tight">Talk to me.</h1>
+        {ideasLeft !== null && (
+          <span className="rounded-full border border-border/60 px-2 py-0.5 text-[0.6rem] font-medium text-muted-foreground/70">
+            {ideasLeft}/{usage?.ideasLimit} left
+          </span>
+        )}
+      </div>
       <p className="mt-1 text-sm text-muted-foreground">
-        Drop a raw thought. I&rsquo;ll draft posts in your voice.
+        {isBlocked
+          ? "You've used all 30 ideas this month. Resets on the 1st."
+          : "Drop a raw thought. I'll draft posts in your voice."}
       </p>
 
       {/* Mic hero */}
       <div className="flex flex-1 flex-col items-center justify-center gap-6 py-6">
-        {done ? (
+        {isBlocked ? (
+          <div className="flex flex-col items-center gap-4 text-center">
+            <div className="grid size-20 place-items-center rounded-full bg-zinc-800">
+              <Mic className="size-9 text-zinc-600" />
+            </div>
+            <div>
+              <p className="text-base font-semibold">30 ideas used</p>
+              <p className="mt-1 text-sm text-muted-foreground">Resets on the 1st</p>
+            </div>
+            <Link
+              href="/pricing"
+              className="rounded-full bg-zinc-50 px-5 py-2 text-sm font-semibold text-zinc-950 active:scale-95"
+            >
+              Upgrade for unlimited
+            </Link>
+          </div>
+        ) : done ? (
           <div className="flex flex-col items-center gap-3 text-center">
             <span className="grid size-16 place-items-center rounded-full bg-primary/15 text-primary">
               <Check className="size-7" />

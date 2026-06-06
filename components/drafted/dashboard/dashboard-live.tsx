@@ -8,7 +8,14 @@ import {
   derivePipeline,
   type PostLite,
 } from "@/lib/dashboard/derive"
-import { getGrowthMetrics, getRecentPosts, getVoiceAccuracy } from "@/lib/dashboard/mock-data"
+import type {
+  GrowthMetric,
+  ImpressionPoint,
+  RealPost,
+  TimeRange,
+  VoiceAccuracy,
+} from "@/lib/dashboard/mock-data"
+import type { MonthlyUsage } from "@/lib/usage"
 import { CaptureBar } from "@/components/drafted/dashboard/capture-bar"
 import { MobileHome } from "@/components/drafted/dashboard/mobile-home"
 import { Greeting } from "@/components/drafted/dashboard/greeting"
@@ -28,9 +35,23 @@ type Props = {
   name: string
   initialPosts: PostLite[]
   linkedinConnected: boolean
+  voiceAccuracy: VoiceAccuracy
+  contentHealthMetrics: GrowthMetric[]
+  recentPublishedPosts: RealPost[]
+  publishingCadence: Record<TimeRange, ImpressionPoint[]>
+  usage?: MonthlyUsage
 }
 
-export function DashboardLive({ userId, name, initialPosts, linkedinConnected }: Props) {
+export function DashboardLive({
+  userId,
+  name,
+  initialPosts,
+  voiceAccuracy,
+  contentHealthMetrics,
+  recentPublishedPosts,
+  publishingCadence,
+  usage,
+}: Props) {
   const [posts, setPosts] = useState<PostLite[]>(initialPosts)
   const pollTimer = useRef<ReturnType<typeof setInterval> | null>(null)
   const pollStop = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -97,25 +118,25 @@ export function DashboardLive({ userId, name, initialPosts, linkedinConnected }:
 
   return (
     <>
-      <MobileHome name={name} review={reviewPeek} />
+      <MobileHome name={name} review={reviewPeek} usage={usage} />
 
       <div className="@container/main mx-auto hidden w-full max-w-295 px-4 py-8 md:block lg:px-8 lg:py-10">
         <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-start">
           <Greeting name={name} state={greetingState} />
-          <VoiceRing voice={getVoiceAccuracy()} />
+          <VoiceRing voice={voiceAccuracy} />
         </div>
 
         <div className="mt-6">
-          <CaptureBar onCapture={startPolling} />
+          <CaptureBar onCapture={startPolling} usage={usage} />
         </div>
 
         <div className="mt-6 grid grid-cols-1 gap-4 @[820px]/main:grid-cols-[1.35fr_1fr]">
           <NextMove data={nextMove} />
-          <GrowthGlance metrics={getGrowthMetrics()} connected={linkedinConnected} />
+          <GrowthGlance metrics={contentHealthMetrics} />
         </div>
 
         <div className="mt-8">
-          <ImpressionsChart connected={linkedinConnected} />
+          <ImpressionsChart seriesByRange={publishingCadence} />
         </div>
 
         <div className="mt-9">
@@ -123,7 +144,7 @@ export function DashboardLive({ userId, name, initialPosts, linkedinConnected }:
         </div>
 
         <div className="mt-9">
-          <RecentPerformance posts={getRecentPosts()} connected={linkedinConnected} />
+          <RecentPerformance posts={recentPublishedPosts} />
         </div>
       </div>
     </>

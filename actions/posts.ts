@@ -7,11 +7,14 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import {
   detectMentions,
+  enrichVoiceProfileFromFeedback,
   generateDistinctPosts,
   generateFollowupQuestion,
   generatePostVariations,
   refinePostText,
+  type FeedbackLearnings,
 } from '@/lib/ai/client'
+import { getMonthlyUsage, isAtIdeaLimit, isAtPostLimit } from '@/lib/usage'
 import { getLinkedInToken } from '@/lib/linkedin/connection'
 import { publishStoredPost } from '@/lib/linkedin/publish-post'
 import { searchEntities, LinkedInAccessError, type EntityCandidate } from '@/lib/linkedin/search'
@@ -38,13 +41,50 @@ async function authed() {
 async function loadVoiceProfile(
   supabase: Awaited<ReturnType<typeof createClient>>,
   userId: string
-): Promise<GeneratedVoiceProfile | null> {
+): Promise<{ profile: GeneratedVoiceProfile | null; feedbackLearnings: FeedbackLearnings | null }> {
   const { data } = await supabase
     .from('voice_profiles')
-    .select('generated_profile')
+    .select('generated_profile, feedback_learnings')
     .eq('user_id', userId)
     .maybeSingle()
-  return (data?.generated_profile as GeneratedVoiceProfile | null) ?? null
+  return {
+    profile: (data?.generated_profile as GeneratedVoiceProfile | null) ?? null,
+    feedbackLearnings: (data?.feedback_learnings as FeedbackLearnings | null) ?? null,
+  }
+}
+
+async function fetchGoodPosts(
+  client: ReturnType<typeof createAdminClient> | Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+  limit = 10
+): Promise<string[]> {
+  const { data } = await client
+    .from('posts')
+    .select('content')
+    .eq('user_id', userId)
+    .eq('quality_signal', 'good')
+    .order('published_at', { ascending: false })
+    .limit(limit)
+  return (data ?? []).map((p) => p.content).filter(Boolean)
+}
+
+function textSimilarity(a: string, b: string): number {
+  if (a === b) return 1
+  const la = a.length
+  const lb = b.length
+  if (la === 0 && lb === 0) return 1
+  if (la === 0 || lb === 0) return 0
+  // Two-row Levenshtein to keep memory minimal.
+  let prev = Array.from({ length: lb + 1 }, (_, i) => i)
+  for (let i = 1; i <= la; i++) {
+    const curr = [i]
+    for (let j = 1; j <= lb; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1
+      curr[j] = Math.min(prev[j]! + 1, curr[j - 1]! + 1, prev[j - 1]! + cost)
+    }
+    prev = curr
+  }
+  return 1 - prev[lb]! / Math.max(la, lb)
 }
 
 /** Step 2: one sharp follow-up question to find the hook. */
@@ -57,7 +97,7 @@ export async function generateFollowup(input: {
   if (!input.idea.trim()) return { success: false, error: 'Tell me your idea first.' }
 
   try {
-    const profile = await loadVoiceProfile(supabase, user.id)
+    const { profile } = await loadVoiceProfile(supabase, user.id)
     const question = await generateFollowupQuestion({ idea: input.idea, angle: input.angle, profile })
     return { success: true, data: { question } }
   } catch (err) {
@@ -80,8 +120,11 @@ export async function generateVariations(input: {
   if (!input.idea.trim()) return { success: false, error: 'Tell me your idea first.' }
 
   try {
-    const profile = await loadVoiceProfile(supabase, user.id)
-    const variations = await generatePostVariations({ ...input, profile })
+    const [{ profile, feedbackLearnings }, examplePosts] = await Promise.all([
+      loadVoiceProfile(supabase, user.id),
+      fetchGoodPosts(supabase, user.id, 10),
+    ])
+    const variations = await generatePostVariations({ ...input, profile, feedbackLearnings, examplePosts })
     if (variations.length === 0) return { success: false, error: 'Generation came back empty. Try again.' }
     return { success: true, data: { variations } }
   } catch (err) {
@@ -106,20 +149,21 @@ async function runCaptureGeneration(
 ): Promise<void> {
   const admin = createAdminClient()
   try {
-    const { data: vp } = await admin
-      .from('voice_profiles')
-      .select('generated_profile')
-      .eq('user_id', userId)
-      .maybeSingle()
-    const profile = (vp?.generated_profile as GeneratedVoiceProfile | null) ?? null
+    const [vpResult, examplePosts] = await Promise.all([
+      admin.from('voice_profiles').select('generated_profile, feedback_learnings').eq('user_id', userId).maybeSingle(),
+      fetchGoodPosts(admin, userId, 10),
+    ])
+    const profile = (vpResult.data?.generated_profile as GeneratedVoiceProfile | null) ?? null
+    const feedbackLearnings = (vpResult.data?.feedback_learnings as FeedbackLearnings | null) ?? null
 
-    const posts = await generateDistinctPosts({ idea: rawText, profile })
+    const posts = await generateDistinctPosts({ idea: rawText, profile, feedbackLearnings, examplePosts })
     if (posts.length === 0) throw new Error('generation returned no posts')
 
     const rows: TablesInsert<'posts'>[] = posts.map((p) => ({
       user_id: userId,
       capture_id: captureId,
       content: p.content,
+      original_content: p.content,
       angle: p.angle,
       source_idea: rawText,
       status: 'review',
@@ -152,6 +196,20 @@ export async function createCapture(input: {
   if (!user) return { success: false, error: 'Not authenticated' }
   const rawText = input.rawText.trim()
   if (!rawText) return { success: false, error: 'Tell me your thought first.' }
+
+  const usage = await getMonthlyUsage(supabase, user.id)
+  if (isAtIdeaLimit(usage)) {
+    return {
+      success: false,
+      error: `You've used all ${usage.ideasLimit} ideas this month. Resets on the 1st.`,
+    }
+  }
+  if (isAtPostLimit(usage)) {
+    return {
+      success: false,
+      error: `You've hit the ${usage.postsLimit} post limit for this month. Resets on the 1st.`,
+    }
+  }
 
   const { data, error } = await supabase
     .from('captures')
@@ -228,7 +286,7 @@ export async function reworkPost(input: {
   const idea = [base, input.extraContext?.trim()].filter(Boolean).join('\n\nMore context: ')
 
   try {
-    const profile = await loadVoiceProfile(supabase, user.id)
+    const { profile } = await loadVoiceProfile(supabase, user.id)
     const [generated] = await generateDistinctPosts({ idea, profile, angles: [input.angle] })
     const content = generated?.content?.trim()
     if (!content) return { success: false, error: 'Rework came back empty. Try again.' }
@@ -315,7 +373,7 @@ export async function refinePost(input: {
   if (!input.content.trim()) return { success: false, error: 'Nothing to refine yet.' }
 
   try {
-    const profile = await loadVoiceProfile(supabase, user.id)
+    const { profile } = await loadVoiceProfile(supabase, user.id)
     const content = await refinePostText({ content: input.content, instruction: input.instruction, profile })
     return { success: true, data: { content } }
   } catch (err) {
@@ -354,9 +412,35 @@ export async function saveDraft(input: {
   if (input.mediaType !== undefined) fields.media_type = input.mediaType
   if (input.mentions !== undefined) fields.mentions = (input.mentions ?? null) as Json
 
+  // For new posts only, enforce the monthly idea limit.
+  if (!input.id) {
+    const usage = await getMonthlyUsage(supabase, user.id)
+    if (isAtIdeaLimit(usage)) {
+      return {
+        success: false,
+        error: `You've used all ${usage.ideasLimit} ideas this month. Resets on the 1st.`,
+      }
+    }
+    if (isAtPostLimit(usage)) {
+      return {
+        success: false,
+        error: `You've hit the ${usage.postsLimit} post limit for this month. Resets on the 1st.`,
+      }
+    }
+  }
+
   const query = input.id
     ? supabase.from('posts').update(fields).eq('id', input.id).eq('user_id', user.id).select().single()
-    : supabase.from('posts').insert({ ...fields, user_id: user.id, status: 'draft' }).select().single()
+    : supabase
+        .from('posts')
+        .insert({
+          ...fields,
+          user_id: user.id,
+          status: 'draft',
+          original_content: fields.content ?? '',
+        })
+        .select()
+        .single()
 
   const { data, error } = await query
   if (error || !data) {
@@ -475,14 +559,111 @@ export async function publishPost(input: {
   id: string
   content: string
 }): Promise<ActionResult<{ urn: string }>> {
-  const { user } = await authed()
+  const { supabase, user } = await authed()
   if (!user) return { success: false, error: 'Not authenticated' }
 
   const result = await publishStoredPost({ userId: user.id, postId: input.id, content: input.content })
   if (!result.ok) return { success: false, error: result.error }
 
+  // Auto-signal: if published content is ≥90% similar to the original, it's a good post.
+  const { data: postData } = await supabase
+    .from('posts')
+    .select('original_content, quality_signal')
+    .eq('id', input.id)
+    .eq('user_id', user.id)
+    .single()
+
+  if (postData?.original_content && postData.quality_signal === null) {
+    const similarity = textSimilarity(postData.original_content, input.content)
+    if (similarity >= 0.9) {
+      await supabase
+        .from('posts')
+        .update({ quality_signal: 'good' })
+        .eq('id', input.id)
+        .eq('user_id', user.id)
+    }
+  }
+
   revalidatePath('/dashboard')
   return { success: true, data: { urn: result.urn } }
+}
+
+async function runVoiceEnrichment(userId: string): Promise<void> {
+  const admin = createAdminClient()
+  try {
+    const [goodResult, badResult, dislikesResult, vpResult] = await Promise.all([
+      admin
+        .from('posts')
+        .select('content')
+        .eq('user_id', userId)
+        .eq('quality_signal', 'good')
+        .order('published_at', { ascending: false })
+        .limit(20),
+      admin
+        .from('posts')
+        .select('content')
+        .eq('user_id', userId)
+        .eq('quality_signal', 'bad')
+        .limit(20),
+      admin
+        .from('generation_feedback')
+        .select('variation_text')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(20),
+      admin.from('voice_profiles').select('feedback_learnings').eq('user_id', userId).maybeSingle(),
+    ])
+
+    const goodPosts = (goodResult.data ?? []).map((p) => p.content).filter(Boolean)
+    const badPosts = (badResult.data ?? []).map((p) => p.content).filter(Boolean)
+    const dislikes = (dislikesResult.data ?? []).map((p) => p.variation_text).filter(Boolean)
+    const currentLearnings = vpResult.data?.feedback_learnings
+      ? JSON.stringify(vpResult.data.feedback_learnings)
+      : null
+
+    const learnings = await enrichVoiceProfileFromFeedback({ goodPosts, badPosts, dislikes, currentLearnings })
+
+    await admin
+      .from('voice_profiles')
+      .update({ feedback_learnings: learnings, last_enriched_at: new Date().toISOString() })
+      .eq('user_id', userId)
+  } catch (err) {
+    console.error('[runVoiceEnrichment]', err)
+  }
+}
+
+export async function ratePost(input: {
+  id: string
+  signal: 'good' | 'bad'
+}): Promise<ActionResult> {
+  const { supabase, user } = await authed()
+  if (!user) return { success: false, error: 'Not authenticated' }
+
+  const { error } = await supabase
+    .from('posts')
+    .update({ quality_signal: input.signal })
+    .eq('id', input.id)
+    .eq('user_id', user.id)
+    .eq('status', 'published')
+
+  if (error) {
+    console.error('[ratePost]', error)
+    return { success: false, error: 'Could not save your rating.' }
+  }
+
+  const { count } = await supabase
+    .from('posts')
+    .select('id', { count: 'exact', head: true })
+    .eq('user_id', user.id)
+    .not('quality_signal', 'is', null)
+
+  if (count && count % 5 === 0) {
+    const userId = user.id
+    after(() => runVoiceEnrichment(userId))
+  }
+
+  revalidatePath('/dashboard')
+  return { success: true }
 }
 
 export async function deletePost(input: { id: string }): Promise<ActionResult> {

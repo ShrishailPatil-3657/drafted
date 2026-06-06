@@ -126,9 +126,11 @@ export type Database = {
           media_type: string | null
           media_url: string | null
           mentions: Json | null
+          original_content: string | null
           publish_attempts: number
           publish_error: string | null
           published_at: string | null
+          quality_signal: string | null
           scheduled_for: string | null
           source_idea: string | null
           status: string
@@ -148,9 +150,11 @@ export type Database = {
           media_type?: string | null
           media_url?: string | null
           mentions?: Json | null
+          original_content?: string | null
           publish_attempts?: number
           publish_error?: string | null
           published_at?: string | null
+          quality_signal?: string | null
           scheduled_for?: string | null
           source_idea?: string | null
           status?: string
@@ -170,9 +174,11 @@ export type Database = {
           media_type?: string | null
           media_url?: string | null
           mentions?: Json | null
+          original_content?: string | null
           publish_attempts?: number
           publish_error?: string | null
           published_at?: string | null
+          quality_signal?: string | null
           scheduled_for?: string | null
           source_idea?: string | null
           status?: string
@@ -260,24 +266,30 @@ export type Database = {
         Row: {
           answers: Json
           created_at: string
+          feedback_learnings: Json | null
           generated_profile: Json | null
           id: string
+          last_enriched_at: string | null
           updated_at: string
           user_id: string
         }
         Insert: {
           answers?: Json
           created_at?: string
+          feedback_learnings?: Json | null
           generated_profile?: Json | null
           id?: string
+          last_enriched_at?: string | null
           updated_at?: string
           user_id: string
         }
         Update: {
           answers?: Json
           created_at?: string
+          feedback_learnings?: Json | null
           generated_profile?: Json | null
           id?: string
+          last_enriched_at?: string | null
           updated_at?: string
           user_id?: string
         }
