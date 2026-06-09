@@ -44,6 +44,53 @@ export type Database = {
         }
         Relationships: []
       }
+      founder_memory: {
+        Row: {
+          anti_beliefs: Json
+          beliefs: Json
+          created_at: string
+          founder_dictionary: Json
+          founder_type: string | null
+          id: string
+          recurring_themes: Json
+          story_vault: Json
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          anti_beliefs?: Json
+          beliefs?: Json
+          created_at?: string
+          founder_dictionary?: Json
+          founder_type?: string | null
+          id?: string
+          recurring_themes?: Json
+          story_vault?: Json
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          anti_beliefs?: Json
+          beliefs?: Json
+          created_at?: string
+          founder_dictionary?: Json
+          founder_type?: string | null
+          id?: string
+          recurring_themes?: Json
+          story_vault?: Json
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "founder_memory_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       generation_feedback: {
         Row: {
           angle: string | null
@@ -115,6 +162,63 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      post_analytics: {
+        Row: {
+          created_at: string
+          edit_diff: Json | null
+          final_content: string | null
+          first_draft_accepted: boolean | null
+          id: string
+          original_draft: string | null
+          post_id: string
+          recognition_score: number | null
+          specificity_survival: number | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          edit_diff?: Json | null
+          final_content?: string | null
+          first_draft_accepted?: boolean | null
+          id?: string
+          original_draft?: string | null
+          post_id: string
+          recognition_score?: number | null
+          specificity_survival?: number | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          edit_diff?: Json | null
+          final_content?: string | null
+          first_draft_accepted?: boolean | null
+          id?: string
+          original_draft?: string | null
+          post_id?: string
+          recognition_score?: number | null
+          specificity_survival?: number | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "post_analytics_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: true
+            referencedRelation: "posts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "post_analytics_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       posts: {
         Row: {
@@ -274,33 +378,63 @@ export type Database = {
       voice_profiles: {
         Row: {
           answers: Json
+          capitalization_style: string | null
+          contrarian_score: number | null
           created_at: string
+          favorite_patterns: Json
+          favorite_transitions: Json
           feedback_learnings: Json | null
           generated_profile: Json | null
           id: string
           last_enriched_at: string | null
+          lesson_style: string | null
+          opening_style: string | null
+          post_footer: string | null
+          specificity_score: number | null
+          storytelling_pref: string | null
           updated_at: string
           user_id: string
+          vulnerability_score: number | null
         }
         Insert: {
           answers?: Json
+          capitalization_style?: string | null
+          contrarian_score?: number | null
           created_at?: string
+          favorite_patterns?: Json
+          favorite_transitions?: Json
           feedback_learnings?: Json | null
           generated_profile?: Json | null
           id?: string
           last_enriched_at?: string | null
+          lesson_style?: string | null
+          opening_style?: string | null
+          post_footer?: string | null
+          specificity_score?: number | null
+          storytelling_pref?: string | null
           updated_at?: string
           user_id: string
+          vulnerability_score?: number | null
         }
         Update: {
           answers?: Json
+          capitalization_style?: string | null
+          contrarian_score?: number | null
           created_at?: string
+          favorite_patterns?: Json
+          favorite_transitions?: Json
           feedback_learnings?: Json | null
           generated_profile?: Json | null
           id?: string
           last_enriched_at?: string | null
+          lesson_style?: string | null
+          opening_style?: string | null
+          post_footer?: string | null
+          specificity_score?: number | null
+          storytelling_pref?: string | null
           updated_at?: string
           user_id?: string
+          vulnerability_score?: number | null
         }
         Relationships: [
           {
@@ -353,13 +487,13 @@ export type Tables<
     : never
   : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
         DefaultSchema["Views"])
-  ? (DefaultSchema["Tables"] &
-      DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
-      Row: infer R
-    }
-    ? R
+    ? (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R
+      }
+      ? R
+      : never
     : never
-  : never
 
 export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
@@ -379,12 +513,12 @@ export type TablesInsert<
     ? I
     : never
   : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
-  ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
-      Insert: infer I
-    }
-    ? I
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I
+      }
+      ? I
+      : never
     : never
-  : never
 
 export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
@@ -404,12 +538,12 @@ export type TablesUpdate<
     ? U
     : never
   : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
-  ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
-      Update: infer U
-    }
-    ? U
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U
+      }
+      ? U
+      : never
     : never
-  : never
 
 export type Enums<
   DefaultSchemaEnumNameOrOptions extends
@@ -425,8 +559,8 @@ export type Enums<
 }
   ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
   : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
-  ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
-  : never
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never
 
 export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
@@ -442,8 +576,8 @@ export type CompositeTypes<
 }
   ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
   : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
-  ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
-  : never
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never
 
 export const Constants = {
   public: {
