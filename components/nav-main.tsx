@@ -17,6 +17,7 @@ export function NavMain({
     title: string
     url: string
     icon?: React.ReactNode
+    badge?: number
   }[]
 }) {
   const pathname = usePathname()
@@ -29,11 +30,16 @@ export function NavMain({
             <SidebarMenuItem key={item.title}>
               <SidebarMenuButton
                 tooltip={item.title}
-                isActive={pathname === item.url}
+                isActive={pathname === item.url || pathname.startsWith(item.url + "/")}
                 render={<Link href={item.url} />}
               >
                 {item.icon}
                 <span>{item.title}</span>
+                {item.badge != null && item.badge > 0 && (
+                  <span className="ml-auto rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-primary">
+                    {item.badge}
+                  </span>
+                )}
               </SidebarMenuButton>
             </SidebarMenuItem>
           ))}

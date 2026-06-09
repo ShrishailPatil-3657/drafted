@@ -37,6 +37,7 @@ export function Editor({
   onPublish,
   publishing,
   scheduling,
+  recognitionScore,
 }: {
   content: string
   setContent: (v: string) => void
@@ -62,6 +63,7 @@ export function Editor({
   onPublish: () => void
   publishing: boolean
   scheduling: boolean
+  recognitionScore?: number | null
 }) {
   const fileInputRef = React.useRef<HTMLInputElement>(null)
   const [showSchedule, setShowSchedule] = React.useState(false)
@@ -182,6 +184,20 @@ export function Editor({
         <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground/60">
           {autosave === "saving" ? "Saving…" : autosave === "saved" ? (<><Check className="size-3.5 text-signal" /> Saved as draft</>) : "Auto-saves as you write"}
         </span>
+        {recognitionScore != null && (
+          <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${
+            recognitionScore >= 7
+              ? "border-green-500/30 bg-green-500/10 text-green-600 dark:text-green-400"
+              : recognitionScore >= 5
+              ? "border-yellow-500/30 bg-yellow-500/10 text-yellow-600 dark:text-yellow-400"
+              : "border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400"
+          }`}>
+            <span className={`size-1.5 rounded-full ${
+              recognitionScore >= 7 ? "bg-green-500" : recognitionScore >= 5 ? "bg-yellow-500" : "bg-red-500"
+            }`} />
+            Sounds like you: {recognitionScore}/10
+          </span>
+        )}
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <button onClick={onSaveDraft} className="rounded-full border border-border px-4 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
             Save draft

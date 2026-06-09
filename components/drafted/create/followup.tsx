@@ -3,22 +3,16 @@
 import { ArrowLeft, ArrowRight, Mic, Square } from "lucide-react"
 import { useVoiceCapture } from "./use-voice-capture"
 
-export function Followup({
+function QuestionBox({
   question,
   answer,
   setAnswer,
-  onContinue,
-  onSkip,
-  onBack,
-  generating,
+  index,
 }: {
   question: string
   answer: string
   setAnswer: (v: string) => void
-  onContinue: () => void
-  onSkip: () => void
-  onBack: () => void
-  generating: boolean
+  index: number
 }) {
   const { status, error, start, stop } = useVoiceCapture((text) =>
     setAnswer(answer ? `${answer.trim()} ${text}` : text)
@@ -27,38 +21,75 @@ export function Followup({
   const transcribing = status === "transcribing"
 
   return (
+    <div className="rounded-xl border border-[color-mix(in_oklch,var(--signal)_30%,transparent)] bg-signal-muted p-4 sm:p-5">
+      <p className="text-[1.02rem] font-semibold leading-snug tracking-tight">{question}</p>
+      {index === 0 && (
+        <p className="mt-1 text-xs text-muted-foreground/80">The specific moment is almost always the hook.</p>
+      )}
+
+      <div className="relative mt-3.5">
+        <textarea
+          value={answer}
+          onChange={(e) => setAnswer(e.target.value)}
+          placeholder="Answer in a line. Talk or type."
+          rows={2}
+          className="w-full resize-none rounded-lg border border-border/70 bg-background/60 px-3.5 py-3 pr-11 text-sm leading-relaxed text-foreground outline-none transition-colors placeholder:text-muted-foreground/50 focus:border-foreground/30"
+        />
+        <button
+          onClick={recording ? stop : start}
+          disabled={transcribing}
+          className={`absolute bottom-2.5 right-2.5 grid size-8 place-items-center rounded-full border transition-colors disabled:opacity-50 ${recording ? "border-signal/40 bg-signal/15 text-signal" : "border-border bg-card text-muted-foreground hover:text-foreground"}`}
+          aria-label={recording ? "Stop recording" : "Dictate answer"}
+        >
+          {recording ? <Square className="size-3.5 fill-current" /> : <Mic className="size-4" />}
+        </button>
+      </div>
+      {recording && (
+        <span className="mt-2 inline-flex items-center gap-2 text-xs font-medium text-signal">
+          <span className="size-2 animate-pulse rounded-full bg-signal" /> Listening
+        </span>
+      )}
+      {transcribing && <span className="mt-2 block text-xs text-muted-foreground">Transcribing…</span>}
+      {error && <p className="mt-2 text-xs text-destructive">{error}</p>}
+    </div>
+  )
+}
+
+export function Followup({
+  questions,
+  answers,
+  setAnswer,
+  onContinue,
+  onSkip,
+  onBack,
+  generating,
+}: {
+  questions: string[]
+  answers: string[]
+  setAnswer: (index: number, v: string) => void
+  onContinue: () => void
+  onSkip: () => void
+  onBack: () => void
+  generating: boolean
+}) {
+  const displayQuestions = questions.length > 0 ? questions : ["What was the most specific moment that led to this?"]
+
+  return (
     <section className="rounded-2xl border border-border/70 bg-card/40 p-5 sm:p-6">
       <button onClick={onBack} disabled={generating} className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50">
         <ArrowLeft className="size-3.5" /> Edit your idea
       </button>
-      <div className="rounded-xl border border-[color-mix(in_oklch,var(--signal)_30%,transparent)] bg-signal-muted p-4 sm:p-5">
-        <p className="text-[1.02rem] font-semibold leading-snug tracking-tight">{question}</p>
-        <p className="mt-1 text-xs text-muted-foreground/80">The specific moment is almost always the hook.</p>
 
-        <div className="relative mt-3.5">
-          <textarea
-            value={answer}
-            onChange={(e) => setAnswer(e.target.value)}
-            placeholder="Answer in a line. Talk or type."
-            rows={2}
-            className="w-full resize-none rounded-lg border border-border/70 bg-background/60 px-3.5 py-3 pr-11 text-sm leading-relaxed text-foreground outline-none transition-colors placeholder:text-muted-foreground/50 focus:border-foreground/30"
+      <div className="flex flex-col gap-3">
+        {displayQuestions.map((q, i) => (
+          <QuestionBox
+            key={i}
+            question={q}
+            answer={answers[i] ?? ""}
+            setAnswer={(v) => setAnswer(i, v)}
+            index={i}
           />
-          <button
-            onClick={recording ? stop : start}
-            disabled={transcribing}
-            className={`absolute bottom-2.5 right-2.5 grid size-8 place-items-center rounded-full border transition-colors disabled:opacity-50 ${recording ? "border-signal/40 bg-signal/15 text-signal" : "border-border bg-card text-muted-foreground hover:text-foreground"}`}
-            aria-label={recording ? "Stop recording" : "Dictate answer"}
-          >
-            {recording ? <Square className="size-3.5 fill-current" /> : <Mic className="size-4" />}
-          </button>
-        </div>
-        {recording && (
-          <span className="mt-2 inline-flex items-center gap-2 text-xs font-medium text-signal">
-            <span className="size-2 animate-pulse rounded-full bg-signal" /> Listening
-          </span>
-        )}
-        {transcribing && <span className="mt-2 block text-xs text-muted-foreground">Transcribing…</span>}
-        {error && <p className="mt-2 text-xs text-destructive">{error}</p>}
+        ))}
       </div>
 
       <div className="mt-5 flex items-center justify-between">

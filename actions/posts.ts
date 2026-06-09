@@ -11,9 +11,21 @@ import {
   generateDistinctPosts,
   generateFollowupQuestion,
   generatePostVariations,
+  generatePostVariationsWithMemory,
+  generateClarificationQuestions,
+  extractStory,
+  extractBeliefs,
+  extractEmotion,
+  extractTension,
+  runVoiceAgent,
+  measureSpecificity,
+  detectAIFluff,
+  scoreFounderRecognition,
   refinePostText,
   type FeedbackLearnings,
 } from '@/lib/ai/client'
+import { getFounderMemory, upsertFounderMemory, upsertVoiceMetrics, savePostAnalytics } from '@/actions/memory'
+import type { FounderMemory, PreGenerationContext } from '@/types/voice'
 import { getMonthlyUsage, isAtIdeaLimit, isAtPostLimit } from '@/lib/usage'
 import { getLinkedInToken } from '@/lib/linkedin/connection'
 import { publishStoredPost } from '@/lib/linkedin/publish-post'
@@ -41,16 +53,22 @@ async function authed() {
 async function loadVoiceProfile(
   supabase: Awaited<ReturnType<typeof createClient>>,
   userId: string
-): Promise<{ profile: GeneratedVoiceProfile | null; feedbackLearnings: FeedbackLearnings | null }> {
+): Promise<{ profile: GeneratedVoiceProfile | null; feedbackLearnings: FeedbackLearnings | null; postFooter: string | null }> {
   const { data } = await supabase
     .from('voice_profiles')
-    .select('generated_profile, feedback_learnings')
+    .select('generated_profile, feedback_learnings, post_footer')
     .eq('user_id', userId)
     .maybeSingle()
   return {
     profile: (data?.generated_profile as GeneratedVoiceProfile | null) ?? null,
     feedbackLearnings: (data?.feedback_learnings as FeedbackLearnings | null) ?? null,
+    postFooter: data?.post_footer ?? null,
   }
+}
+
+function appendFooter(content: string, footer: string | null | undefined): string {
+  if (!footer?.trim()) return content
+  return `${content}\n\n${footer.trim()}`
 }
 
 async function fetchGoodPosts(
@@ -87,31 +105,45 @@ function textSimilarity(a: string, b: string): number {
   return 1 - prev[lb]! / Math.max(la, lb)
 }
 
-/** Step 2: one sharp follow-up question to find the hook. */
+/** Step 2: up to 2 emotional/tension clarification questions using the V1 agent pipeline. */
 export async function generateFollowup(input: {
   idea: string
   angle: string
-}): Promise<ActionResult<{ question: string }>> {
+}): Promise<ActionResult<{ question: string; questions: string[] }>> {
   const { supabase, user } = await authed()
   if (!user) return { success: false, error: 'Not authenticated' }
   if (!input.idea.trim()) return { success: false, error: 'Tell me your idea first.' }
 
   try {
-    const { profile } = await loadVoiceProfile(supabase, user.id)
-    const question = await generateFollowupQuestion({ idea: input.idea, angle: input.angle, profile })
-    return { success: true, data: { question } }
+    const [story, emotions, tension] = await Promise.all([
+      extractStory(input.idea),
+      extractEmotion(input.idea),
+      extractTension(input.idea),
+    ])
+    const questions = await generateClarificationQuestions(input.idea, story, emotions, tension)
+    // Fall back to the original single-question generator if agents return nothing
+    const fallback = !questions.length
+      ? await generateFollowupQuestion({ idea: input.idea, angle: input.angle, profile: null })
+          .then((q) => [q])
+          .catch(() => [])
+      : []
+    const final = questions.length ? questions : fallback
+    return { success: true, data: { question: final[0] ?? '', questions: final } }
   } catch (err) {
     console.error('[generateFollowup]', err)
     return { success: false, error: 'Could not think of a follow-up. Try generating directly.' }
   }
 }
 
-/** Step 3: three distinct takes in the founder's voice. */
+/** Step 3: three distinct takes using the V1 parallel agent pipeline. */
 export async function generateVariations(input: {
   idea: string
   angle: string
+  /** Custom angle description — used when angle is "other". */
+  customAngle?: string
   followupQuestion?: string
   followupAnswer?: string
+  followupAnswers?: string[]
   feedback?: string
   previous?: string[]
 }): Promise<ActionResult<{ variations: string[] }>> {
@@ -120,13 +152,67 @@ export async function generateVariations(input: {
   if (!input.idea.trim()) return { success: false, error: 'Tell me your idea first.' }
 
   try {
-    const [{ profile, feedbackLearnings }, examplePosts] = await Promise.all([
-      loadVoiceProfile(supabase, user.id),
-      fetchGoodPosts(supabase, user.id, 10),
-    ])
-    const variations = await generatePostVariations({ ...input, profile, feedbackLearnings, examplePosts })
+    // Load voice profile, memory, and example posts in parallel with Layer 1 extraction
+    const [[{ profile, feedbackLearnings, postFooter }, examplePosts, founderMemory], [story, beliefs, emotions, tension]] =
+      await Promise.all([
+        Promise.all([
+          loadVoiceProfile(supabase, user.id),
+          fetchGoodPosts(supabase, user.id, 10),
+          getFounderMemory(),
+        ]),
+        Promise.all([
+          extractStory(input.idea),
+          extractBeliefs(input.idea, []),
+          extractEmotion(input.idea),
+          extractTension(input.idea),
+        ]),
+      ])
+
+    const preGenContext: PreGenerationContext = {
+      story,
+      beliefs: beliefs.beliefs,
+      emotions,
+      themes: founderMemory?.recurring_themes ?? [],
+      voice_signals: [],
+    }
+
+    const followupAnswers = input.followupAnswers?.length
+      ? input.followupAnswers
+      : input.followupAnswer
+        ? [input.followupAnswer]
+        : []
+
+    const variations = await generatePostVariationsWithMemory({
+      rawThought: input.idea,
+      angle: input.angle,
+      angleOverride: input.angle === 'other' && input.customAngle?.trim() ? input.customAngle.trim() : undefined,
+      followupAnswers,
+      feedback: input.feedback,
+      previous: input.previous,
+      profile,
+      feedbackLearnings,
+      examplePosts,
+      founderMemory,
+      preGenContext,
+    })
+
     if (variations.length === 0) return { success: false, error: 'Generation came back empty. Try again.' }
-    return { success: true, data: { variations } }
+
+    const variationsWithFooter = variations.map((v) => appendFooter(v, postFooter))
+
+    // Fire-and-forget: update voice metrics + beliefs from this thought
+    const userId = user.id
+    after(async () => {
+      const [voiceMetrics] = await Promise.all([
+        runVoiceAgent(input.idea, preGenContext, null),
+      ])
+      await Promise.all([
+        upsertVoiceMetrics(voiceMetrics),
+        upsertFounderMemory({ beliefs: beliefs.beliefs, anti_beliefs: beliefs.anti_beliefs }),
+      ])
+    })
+
+    return { success: true, data: { variations: variationsWithFooter } }
   } catch (err) {
     console.error('[generateVariations]', err)
     return { success: false, error: 'Generation failed. Give it another go.' }
@@ -149,27 +235,121 @@ async function runCaptureGeneration(
 ): Promise<void> {
   const admin = createAdminClient()
   try {
-    const [vpResult, examplePosts] = await Promise.all([
-      admin.from('voice_profiles').select('generated_profile, feedback_learnings').eq('user_id', userId).maybeSingle(),
-      fetchGoodPosts(admin, userId, 10),
+    // Load context + run Layer 1 extraction in parallel
+    const [[vpResult, memResult, examplePosts], [story, beliefs, emotions, tension]] = await Promise.all([
+      Promise.all([
+        admin.from('voice_profiles').select('generated_profile, feedback_learnings, post_footer').eq('user_id', userId).maybeSingle(),
+        admin.from('founder_memory').select('*').eq('user_id', userId).maybeSingle(),
+        fetchGoodPosts(admin, userId, 10),
+      ]),
+      Promise.all([
+        extractStory(rawText),
+        extractBeliefs(rawText, []),
+        extractEmotion(rawText),
+        extractTension(rawText),
+      ]),
     ])
+
     const profile = (vpResult.data?.generated_profile as GeneratedVoiceProfile | null) ?? null
     const feedbackLearnings = (vpResult.data?.feedback_learnings as FeedbackLearnings | null) ?? null
+    const postFooter = vpResult.data?.post_footer ?? null
+    const founderMemory = memResult.data
+      ? ({
+          beliefs: (memResult.data.beliefs as string[]) ?? [],
+          anti_beliefs: (memResult.data.anti_beliefs as string[]) ?? [],
+          recurring_themes: (memResult.data.recurring_themes as string[]) ?? [],
+          story_vault: (memResult.data.story_vault as FounderMemory['story_vault']) ?? { first_customer: null, first_hire: null, biggest_mistake: null, pivot_moment: null },
+          founder_dictionary: (memResult.data.founder_dictionary as Record<string, number>) ?? {},
+          founder_type: memResult.data.founder_type ?? null,
+        } as FounderMemory)
+      : null
 
-    const posts = await generateDistinctPosts({ idea: rawText, profile, feedbackLearnings, examplePosts })
-    if (posts.length === 0) throw new Error('generation returned no posts')
+    const preGenContext: PreGenerationContext = {
+      story,
+      beliefs: beliefs.beliefs,
+      emotions,
+      themes: founderMemory?.recurring_themes ?? [],
+      voice_signals: [],
+    }
 
-    const rows: TablesInsert<'posts'>[] = posts.map((p) => ({
-      user_id: userId,
-      capture_id: captureId,
-      content: p.content,
-      original_content: p.content,
-      angle: p.angle,
-      source_idea: rawText,
-      status: 'review',
-    }))
-    const { error: insErr } = await admin.from('posts').insert(rows)
+    // Voice agent update + belief merge (fire-and-forget — runs concurrently)
+    const voiceMetricsPromise = runVoiceAgent(rawText, preGenContext, null)
+
+    // Generate 3 distinct posts using V1 pipeline
+    const ANGLES = ['story', 'lesson', 'hot_take'] as const
+    const [post1, post2, post3] = await Promise.all(
+      ANGLES.map((angle) =>
+        generatePostVariationsWithMemory({
+          rawThought: rawText,
+          angle,
+          profile,
+          feedbackLearnings,
+          examplePosts,
+          founderMemory,
+          preGenContext,
+        }).then((vars) => ({ angle, content: vars[0] ?? '' }))
+      )
+    )
+
+    const rawPosts = [post1, post2, post3].filter((p): p is NonNullable<typeof p> => Boolean(p?.content.trim()))
+    if (rawPosts.length === 0) throw new Error('generation returned no posts')
+
+    // Specificity + fluff detection in parallel for all posts
+    const cleanedPosts = await Promise.all(
+      rawPosts.map(async (p) => {
+        const [specificity, fluff] = await Promise.all([
+          measureSpecificity(rawText, p.content),
+          detectAIFluff(p.content),
+        ])
+        return { ...p, content: appendFooter(fluff.clean, postFooter), specificity }
+      })
+    )
+
+    const { data: insertedPosts, error: insErr } = await admin
+      .from('posts')
+      .insert(
+        cleanedPosts.map((p) => ({
+          user_id: userId,
+          capture_id: captureId,
+          content: p.content,
+          original_content: p.content,
+          angle: p.angle,
+          source_idea: rawText,
+          status: 'review',
+        }))
+      )
+      .select('id')
     if (insErr) throw insErr
+
+    // Save post_analytics rows with specificity scores
+    if (insertedPosts) {
+      await Promise.all(
+        insertedPosts.map((row, i) =>
+          admin.from('post_analytics').insert({
+            post_id: row.id,
+            user_id: userId,
+            specificity_survival: cleanedPosts[i]?.specificity ?? null,
+            original_draft: cleanedPosts[i]?.content ?? null,
+          })
+        )
+      )
+    }
+
+    // Update voice metrics + memory async after capture completes
+    const voiceMetrics = await voiceMetricsPromise
+    await Promise.all([
+      admin.from('voice_profiles').update({ ...voiceMetrics, updated_at: new Date().toISOString() }).eq('user_id', userId),
+      admin.from('founder_memory').upsert({
+        user_id: userId,
+        beliefs: [...(founderMemory?.beliefs ?? []), ...beliefs.beliefs.filter((b) => !(founderMemory?.beliefs ?? []).includes(b))],
+        anti_beliefs: [...(founderMemory?.anti_beliefs ?? []), ...beliefs.anti_beliefs.filter((b) => !(founderMemory?.anti_beliefs ?? []).includes(b))],
+        recurring_themes: founderMemory?.recurring_themes ?? [],
+        story_vault: founderMemory?.story_vault ?? { first_customer: null, first_hire: null, biggest_mistake: null, pivot_moment: null },
+        founder_dictionary: founderMemory?.founder_dictionary ?? {},
+        founder_type: founderMemory?.founder_type ?? null,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: 'user_id' }),
+    ])
 
     await admin
       .from('captures')
@@ -286,10 +466,11 @@ export async function reworkPost(input: {
   const idea = [base, input.extraContext?.trim()].filter(Boolean).join('\n\nMore context: ')
 
   try {
-    const { profile } = await loadVoiceProfile(supabase, user.id)
+    const { profile, postFooter } = await loadVoiceProfile(supabase, user.id)
     const [generated] = await generateDistinctPosts({ idea, profile, angles: [input.angle] })
-    const content = generated?.content?.trim()
-    if (!content) return { success: false, error: 'Rework came back empty. Try again.' }
+    const raw = generated?.content?.trim()
+    if (!raw) return { success: false, error: 'Rework came back empty. Try again.' }
+    const content = appendFooter(raw, postFooter)
 
     const { error: updErr } = await supabase
       .from('posts')
@@ -346,6 +527,7 @@ export async function recordDislike(input: {
   angle?: string
   idea?: string
   reason?: string
+  rating?: number
 }): Promise<ActionResult> {
   const { supabase, user } = await authed()
   if (!user) return { success: false, error: 'Not authenticated' }
@@ -355,10 +537,16 @@ export async function recordDislike(input: {
     angle: input.angle ?? null,
     idea: input.idea ?? null,
     reason: input.reason ?? null,
+    user_rating: input.rating ?? null,
   })
   if (error) {
     console.error('[recordDislike]', error)
     return { success: false, error: 'Could not save that.' }
+  }
+  // High-signal extremes trigger immediate enrichment
+  if (input.rating !== undefined && (input.rating <= 3 || input.rating >= 9)) {
+    const userId = user.id
+    after(() => runVoiceEnrichment(userId))
   }
   return { success: true }
 }
@@ -373,8 +561,8 @@ export async function refinePost(input: {
   if (!input.content.trim()) return { success: false, error: 'Nothing to refine yet.' }
 
   try {
-    const { profile } = await loadVoiceProfile(supabase, user.id)
-    const content = await refinePostText({ content: input.content, instruction: input.instruction, profile })
+    const { profile, postFooter } = await loadVoiceProfile(supabase, user.id)
+    const content = await refinePostText({ content: input.content, instruction: input.instruction, profile, postFooter })
     return { success: true, data: { content } }
   } catch (err) {
     console.error('[refinePost]', err)
@@ -456,6 +644,8 @@ export async function schedulePost(input: {
   id: string
   content: string
   scheduledFor: string
+  rating?: number
+  feedbackText?: string
 }): Promise<ActionResult<{ post: Post }>> {
   const { supabase, user } = await authed()
   if (!user) return { success: false, error: 'Not authenticated' }
@@ -465,7 +655,13 @@ export async function schedulePost(input: {
 
   const { data, error } = await supabase
     .from('posts')
-    .update({ content: input.content, status: 'scheduled', scheduled_for: input.scheduledFor })
+    .update({
+      content: input.content,
+      status: 'scheduled',
+      scheduled_for: input.scheduledFor,
+      user_rating: input.rating ?? null,
+      feedback_text: input.feedbackText ?? null,
+    })
     .eq('id', input.id)
     .eq('user_id', user.id)
     .select()
@@ -475,6 +671,12 @@ export async function schedulePost(input: {
     console.error('[schedulePost]', error)
     return { success: false, error: 'Could not schedule the post.' }
   }
+
+  if (input.rating !== undefined && (input.rating <= 3 || input.rating >= 9)) {
+    const userId = user.id
+    after(() => runVoiceEnrichment(userId))
+  }
+
   revalidatePath('/dashboard')
   revalidatePath('/dashboard/calendar')
   return { success: true, data: { post: data } }
@@ -529,6 +731,24 @@ export async function unschedulePost(input: { id: string }): Promise<ActionResul
   return { success: true }
 }
 
+export async function movePostToDraft(input: { id: string }): Promise<ActionResult> {
+  const { supabase, user } = await authed()
+  if (!user) return { success: false, error: 'Not authenticated' }
+
+  const { error } = await supabase
+    .from('posts')
+    .update({ status: 'draft', updated_at: new Date().toISOString() })
+    .eq('id', input.id)
+    .eq('user_id', user.id)
+
+  if (error) {
+    console.error('[movePostToDraft]', error)
+    return { success: false, error: 'Could not save as draft.' }
+  }
+  revalidatePath('/dashboard/posts')
+  return { success: true }
+}
+
 /** Re-arm a failed post so the cron worker tries it again on the next tick. */
 export async function retryPublish(input: { id: string }): Promise<ActionResult> {
   const { supabase, user } = await authed()
@@ -558,14 +778,13 @@ export async function retryPublish(input: { id: string }): Promise<ActionResult>
 export async function publishPost(input: {
   id: string
   content: string
+  rating?: number
+  feedbackText?: string
 }): Promise<ActionResult<{ urn: string }>> {
   const { supabase, user } = await authed()
   if (!user) return { success: false, error: 'Not authenticated' }
 
-  const result = await publishStoredPost({ userId: user.id, postId: input.id, content: input.content })
-  if (!result.ok) return { success: false, error: result.error }
-
-  // Auto-signal: if published content is ≥90% similar to the original, it's a good post.
+  // Fetch original content to compute edit diff before publishing
   const { data: postData } = await supabase
     .from('posts')
     .select('original_content, quality_signal')
@@ -573,6 +792,41 @@ export async function publishPost(input: {
     .eq('user_id', user.id)
     .single()
 
+  // Attempt LinkedIn publish (best-effort — DB update happens regardless)
+  const result = await publishStoredPost({ userId: user.id, postId: input.id, content: input.content })
+
+  // Always mark as published in the DB, even if LinkedIn publishing failed/skipped
+  if (!result.ok) {
+    await supabase
+      .from('posts')
+      .update({
+        content: input.content,
+        status: 'published',
+        published_at: new Date().toISOString(),
+        publish_error: result.error,
+      })
+      .eq('id', input.id)
+      .eq('user_id', user.id)
+  }
+
+  // Save user rating + feedback text if provided
+  if (input.rating !== undefined || input.feedbackText !== undefined) {
+    await supabase
+      .from('posts')
+      .update({
+        user_rating: input.rating ?? null,
+        feedback_text: input.feedbackText ?? null,
+      })
+      .eq('id', input.id)
+      .eq('user_id', user.id)
+
+    if (input.rating !== undefined && (input.rating <= 3 || input.rating >= 9)) {
+      const userId = user.id
+      after(() => runVoiceEnrichment(userId))
+    }
+  }
+
+  // Auto-signal: if published content is ≥90% similar to the original, it's a good post.
   if (postData?.original_content && postData.quality_signal === null) {
     const similarity = textSimilarity(postData.original_content, input.content)
     if (similarity >= 0.9) {
@@ -584,14 +838,76 @@ export async function publishPost(input: {
     }
   }
 
+  // Track edit diff + first_draft_accepted in post_analytics (fire-and-forget)
+  if (postData?.original_content) {
+    const originalDraft = postData.original_content
+    const postId = input.id
+    const finalContent = input.content
+    const firstDraftAccepted = textSimilarity(originalDraft, finalContent) >= 0.95
+    after(async () => {
+      const editDiff = computeEditDiff(originalDraft, finalContent)
+      await savePostAnalytics(postId, { edit_diff: editDiff, final_content: finalContent, first_draft_accepted: firstDraftAccepted })
+    })
+  }
+
   revalidatePath('/dashboard')
-  return { success: true, data: { urn: result.urn } }
+  revalidatePath('/dashboard/posts')
+  return { success: true, data: { urn: result.ok ? result.urn : '' } }
+}
+
+/** Get a real-time recognition score for a post being edited. */
+export async function getRecognitionScore(input: {
+  postId: string
+  content: string
+}): Promise<ActionResult<{ score: number }>> {
+  const { supabase, user } = await authed()
+  if (!user) return { success: false, error: 'Not authenticated' }
+
+  try {
+    const [{ profile }, founderMemory] = await Promise.all([
+      loadVoiceProfile(supabase, user.id),
+      getFounderMemory(),
+    ])
+    const score = await scoreFounderRecognition(input.content, profile, founderMemory)
+    // Persist in the background
+    after(() => savePostAnalytics(input.postId, { recognition_score: score }))
+    return { success: true, data: { score } }
+  } catch (err) {
+    console.error('[getRecognitionScore]', err)
+    return { success: false, error: 'Could not score the post.' }
+  }
+}
+
+function computeEditDiff(
+  original: string,
+  final: string
+): { hook_changed: boolean; words_replaced: number; shortened: boolean; emotion_added: boolean } {
+  const origLines = original.split('\n')
+  const finalLines = final.split('\n')
+  const hookChanged = (origLines[0] ?? '').trim() !== (finalLines[0] ?? '').trim()
+
+  const origWords = original.split(/\s+/).filter(Boolean)
+  const finalWords = final.split(/\s+/).filter(Boolean)
+  const shortened = finalWords.length < origWords.length
+
+  // Rough word-level diff count
+  const origSet = new Set(origWords.map((w) => w.toLowerCase()))
+  const finalSet = new Set(finalWords.map((w) => w.toLowerCase()))
+  const wordsReplaced = [...finalSet].filter((w) => !origSet.has(w)).length
+
+  // Heuristic: check if emotional words were added
+  const EMOTION_WORDS = ['fear', 'scared', 'terrified', 'excited', 'frustrated', 'angry', 'relieved', 'proud', 'ashamed', 'anxious', 'worried', 'confident', 'uncertain', 'love', 'hate', 'overwhelmed']
+  const origEmotions = new Set(origWords.filter((w) => EMOTION_WORDS.includes(w.toLowerCase())))
+  const finalEmotions = new Set(finalWords.filter((w) => EMOTION_WORDS.includes(w.toLowerCase())))
+  const emotionAdded = [...finalEmotions].some((w) => !origEmotions.has(w))
+
+  return { hook_changed: hookChanged, words_replaced: wordsReplaced, shortened, emotion_added: emotionAdded }
 }
 
 async function runVoiceEnrichment(userId: string): Promise<void> {
   const admin = createAdminClient()
   try {
-    const [goodResult, badResult, dislikesResult, vpResult] = await Promise.all([
+    const [goodResult, badResult, highRatedResult, lowRatedResult, dislikesResult, ratedDislikesResult, vpResult] = await Promise.all([
       admin
         .from('posts')
         .select('content')
@@ -606,9 +922,31 @@ async function runVoiceEnrichment(userId: string): Promise<void> {
         .eq('quality_signal', 'bad')
         .limit(20),
       admin
+        .from('posts')
+        .select('content')
+        .eq('user_id', userId)
+        .gte('user_rating', 7)
+        .order('updated_at', { ascending: false })
+        .limit(15),
+      admin
+        .from('posts')
+        .select('content')
+        .eq('user_id', userId)
+        .lte('user_rating', 4)
+        .order('updated_at', { ascending: false })
+        .limit(10),
+      admin
         .from('generation_feedback')
         .select('variation_text')
         .eq('user_id', userId)
+        .is('user_rating', null)
+        .order('created_at', { ascending: false })
+        .limit(20),
+      admin
+        .from('generation_feedback')
+        .select('variation_text, user_rating')
+        .eq('user_id', userId)
+        .not('user_rating', 'is', null)
         .order('created_at', { ascending: false })
         .limit(20),
       admin.from('voice_profiles').select('feedback_learnings').eq('user_id', userId).maybeSingle(),
@@ -616,12 +954,25 @@ async function runVoiceEnrichment(userId: string): Promise<void> {
 
     const goodPosts = (goodResult.data ?? []).map((p) => p.content).filter(Boolean)
     const badPosts = (badResult.data ?? []).map((p) => p.content).filter(Boolean)
+    const highRatedPosts = (highRatedResult.data ?? []).map((p) => p.content).filter(Boolean)
+    const lowRatedApprovedPosts = (lowRatedResult.data ?? []).map((p) => p.content).filter(Boolean)
     const dislikes = (dislikesResult.data ?? []).map((p) => p.variation_text).filter(Boolean)
+    const ratedDislikes = (ratedDislikesResult.data ?? [])
+      .filter((p) => p.variation_text && p.user_rating !== null)
+      .map((p) => ({ text: p.variation_text, rating: p.user_rating as number }))
     const currentLearnings = vpResult.data?.feedback_learnings
       ? JSON.stringify(vpResult.data.feedback_learnings)
       : null
 
-    const learnings = await enrichVoiceProfileFromFeedback({ goodPosts, badPosts, dislikes, currentLearnings })
+    const learnings = await enrichVoiceProfileFromFeedback({
+      goodPosts,
+      badPosts,
+      dislikes,
+      currentLearnings,
+      highRatedPosts,
+      lowRatedApprovedPosts,
+      ratedDislikes,
+    })
 
     await admin
       .from('voice_profiles')

@@ -1,8 +1,8 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
-export const IDEAS_PER_MONTH = 30
-export const POSTS_PER_MONTH = 90
+export const IDEAS_PER_MONTH = 20
+export const POSTS_PER_MONTH = 60
 
 export type MonthlyUsage = {
   ideasUsed: number

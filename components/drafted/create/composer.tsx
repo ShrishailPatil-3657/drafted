@@ -11,6 +11,8 @@ export function Composer({
   setIdea,
   angle,
   setAngle,
+  customAngle,
+  setCustomAngle,
   mode,
   setMode,
   onGenerate,
@@ -20,14 +22,22 @@ export function Composer({
   setIdea: (v: string) => void
   angle: PostAngle
   setAngle: (a: PostAngle) => void
+  customAngle: string
+  setCustomAngle: (v: string) => void
   mode: Mode
   setMode: (m: Mode) => void
   onGenerate: () => void
   generating: boolean
 }) {
-  const { status, error, start, stop } = useVoiceCapture((text) =>
+  const ideaVoice = useVoiceCapture((text) =>
     setIdea(idea ? `${idea.trim()} ${text}` : text)
   )
+  const customVoice = useVoiceCapture((text) =>
+    setCustomAngle(customAngle ? `${customAngle.trim()} ${text}` : text)
+  )
+
+  const activeVoice = angle === "other" ? customVoice : ideaVoice
+  const { status, error, start, stop } = ideaVoice
   const recording = status === "recording"
   const transcribing = status === "transcribing"
 
@@ -117,14 +127,44 @@ export function Composer({
             </button>
           ))}
         </div>
+
+        {/* Custom angle input — shown only when "Other" is selected */}
+        {angle === "other" && (
+          <div className="relative mt-3">
+            <textarea
+              value={customAngle}
+              onChange={(e) => setCustomAngle(e.target.value)}
+              placeholder={
+                customVoice.status === "recording"
+                  ? "Listening…"
+                  : customVoice.status === "transcribing"
+                    ? "Transcribing…"
+                    : "Describe your angle — e.g. \"Make it a cautionary tale about hiring too fast\""
+              }
+              rows={2}
+              className="w-full resize-none rounded-xl border border-border/80 bg-background/40 px-4 py-3 pr-11 text-sm leading-relaxed text-foreground outline-none transition-colors placeholder:text-muted-foreground/50 focus:border-foreground/30"
+            />
+            <button
+              onClick={customVoice.status === "recording" ? customVoice.stop : customVoice.start}
+              disabled={customVoice.status === "transcribing"}
+              className={`absolute bottom-3 right-3 grid size-8 place-items-center rounded-full border transition-colors disabled:opacity-50 ${customVoice.status === "recording" ? "border-signal/40 bg-signal/15 text-signal" : "border-border bg-card text-muted-foreground hover:text-foreground"}`}
+              aria-label={customVoice.status === "recording" ? "Stop recording" : "Dictate angle"}
+            >
+              {customVoice.status === "recording" ? <Square className="size-3.5 fill-current" /> : <Mic className="size-4" />}
+            </button>
+            {customVoice.error && <p className="mt-1 text-xs text-destructive">{customVoice.error}</p>}
+          </div>
+        )}
       </div>
 
       {/* generate */}
       <div className="mt-6 flex items-center justify-between gap-3 border-t border-border/50 pt-5">
-        <span className="text-xs text-muted-foreground/70">In your voice · {ANGLES.find((a) => a.key === angle)?.label}</span>
+        <span className="text-xs text-muted-foreground/70">
+          In your voice · {angle === "other" ? (customAngle.trim() ? "Custom angle" : "Other") : ANGLES.find((a) => a.key === angle)?.label}
+        </span>
         <button
           onClick={onGenerate}
-          disabled={!idea.trim() || generating || recording || transcribing}
+          disabled={!idea.trim() || generating || recording || transcribing || (angle === "other" && !customAngle.trim())}
           className="group inline-flex items-center gap-2 rounded-full bg-foreground py-2.5 pl-4 pr-2.5 text-sm font-semibold text-background transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.98] disabled:opacity-40"
         >
           {generating ? "Thinking…" : "Generate 3"}

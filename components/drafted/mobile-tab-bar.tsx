@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { MicIcon, InboxIcon, CalendarIcon, ChartBarIcon } from "lucide-react"
+import { MicIcon, FileTextIcon, CalendarIcon, ChartBarIcon } from "lucide-react"
 
 /**
  * Mobile-only bottom navigation. The phone is the capture device, so the tabs
@@ -11,7 +11,7 @@ import { MicIcon, InboxIcon, CalendarIcon, ChartBarIcon } from "lucide-react"
  */
 const TABS = [
   { title: "Capture", url: "/dashboard", icon: MicIcon, exact: true },
-  { title: "Review", url: "/dashboard/review", icon: InboxIcon, exact: false },
+  { title: "Posts", url: "/dashboard/posts", icon: FileTextIcon, exact: false },
   { title: "Calendar", url: "/dashboard/calendar", icon: CalendarIcon, exact: false },
   { title: "Stats", url: "/dashboard/analytics", icon: ChartBarIcon, exact: false },
 ]
