@@ -33,7 +33,7 @@ export function DayCell({
   const [composing, setComposing] = useState(false)
   const [dragOver, setDragOver] = useState(false)
 
-  const canSchedule = !isPast && drafts.length > 0
+  const canSchedule = !isPast && drafts.length > 0 && linkedinConnected
   const shown = expanded ? posts : posts.slice(0, MAX_CHIPS)
   const overflow = posts.length - shown.length
 
@@ -49,7 +49,7 @@ export function DayCell({
       onDrop={(e) => {
         e.preventDefault()
         setDragOver(false)
-        void handlers.onDropToDay(day)
+        if (linkedinConnected) void handlers.onDropToDay(day)
       }}
       className={[
         "group relative min-h-24 border-b border-r border-border/60 p-1.5 sm:min-h-28 sm:p-2",

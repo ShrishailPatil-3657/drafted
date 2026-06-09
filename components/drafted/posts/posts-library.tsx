@@ -109,7 +109,7 @@ export function PostsLibrary({
               <p className="text-sm text-muted-foreground">Nothing here yet.</p>
             </div>
           ) : (
-            <div className="space-y-2">
+            <div className="flex flex-col gap-2">
               {visible.map((post) => (
                 <PostCard
                   key={post.id}
@@ -174,22 +174,24 @@ function PostCard({
           : "border-border bg-card/40 hover:border-border/80 hover:bg-card/60"
       }`}
     >
-      <div className="mb-2 flex flex-wrap items-center gap-1.5">
-        <span
-          className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium capitalize ${
-            STATUS_BADGE[post.status] ?? "bg-muted text-muted-foreground"
-          }`}
-        >
-          {statusLabel}
-        </span>
-        {post.angle && (
-          <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-medium text-primary">
-            {angleLabel(post.angle)}
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span
+            className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium capitalize ${
+              STATUS_BADGE[post.status] ?? "bg-muted text-muted-foreground"
+            }`}
+          >
+            {statusLabel}
           </span>
-        )}
-        <span className="ml-auto text-[11px] text-muted-foreground">{dateLabel}</span>
+          {post.angle && (
+            <span className="truncate rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-medium text-primary">
+              {angleLabel(post.angle)}
+            </span>
+          )}
+        </div>
+        <span className="shrink-0 text-[11px] text-muted-foreground">{dateLabel}</span>
       </div>
-      <p className="line-clamp-2 whitespace-pre-wrap text-sm leading-relaxed text-foreground/80">
+      <p className="line-clamp-2 min-h-11.5 text-sm leading-relaxed text-foreground/80">
         {post.content}
       </p>
     </button>

@@ -731,6 +731,24 @@ export async function unschedulePost(input: { id: string }): Promise<ActionResul
   return { success: true }
 }
 
+export async function movePostToDraft(input: { id: string }): Promise<ActionResult> {
+  const { supabase, user } = await authed()
+  if (!user) return { success: false, error: 'Not authenticated' }
+
+  const { error } = await supabase
+    .from('posts')
+    .update({ status: 'draft', updated_at: new Date().toISOString() })
+    .eq('id', input.id)
+    .eq('user_id', user.id)
+
+  if (error) {
+    console.error('[movePostToDraft]', error)
+    return { success: false, error: 'Could not save as draft.' }
+  }
+  revalidatePath('/dashboard/posts')
+  return { success: true }
+}
+
 /** Re-arm a failed post so the cron worker tries it again on the next tick. */
 export async function retryPublish(input: { id: string }): Promise<ActionResult> {
   const { supabase, user } = await authed()

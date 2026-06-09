@@ -18,6 +18,7 @@ import {
 import {
   deletePost,
   generateFollowup,
+  movePostToDraft,
   publishPost,
   recordDislike,
   refinePost,
@@ -53,6 +54,7 @@ const REJECTION_REASONS = [
   "Too polished",
   "Wrong lesson",
   "Missed the point",
+  "Other",
 ] as const
 
 const HOOK_STYLES = [
@@ -83,11 +85,13 @@ export function PostSlidePanel({
   const [pendingRating, setPendingRating] = useState<number | null>(null)
   const [pendingFeedbackText, setPendingFeedbackText] = useState("")
   const [rejectReason, setRejectReason] = useState<string | undefined>(undefined)
+  const [rejectOtherText, setRejectOtherText] = useState("")
   const [rejectRating, setRejectRating] = useState<number | null>(null)
   const [sharpenTab, setSharpenTab] = useState<SharpenTab>("detail")
   const [showPreview, setShowPreview] = useState(false)
-  const [question, setQuestion] = useState<string | null>(null)
-  const [answer, setAnswer] = useState("")
+  const [questions, setQuestions] = useState<string[]>([])
+  const [answers, setAnswers] = useState<string[]>([])
+  const [currentQIdx, setCurrentQIdx] = useState(0)
   const [directInstruction, setDirectInstruction] = useState("")
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -96,8 +100,12 @@ export function PostSlidePanel({
   const voice = useVoiceCapture((transcript) => {
     if (mode === "sharpening" && sharpenTab === "direct") {
       setDirectInstruction((prev) => (prev ? `${prev} ${transcript}` : transcript))
-    } else if (mode === "sharpening") {
-      setAnswer((prev) => (prev ? `${prev} ${transcript}` : transcript))
+    } else if (mode === "sharpening" && sharpenTab === "detail") {
+      setAnswers((prev) => {
+        const next = [...prev]
+        next[currentQIdx] = next[currentQIdx] ? `${next[currentQIdx]} ${transcript}` : transcript
+        return next
+      })
     } else {
       setContent((prev) => (prev ? `${prev} ${transcript}` : transcript))
     }
@@ -111,13 +119,15 @@ export function PostSlidePanel({
     setContent(post.content)
     setMode("idle")
     setError(null)
-    setQuestion(null)
-    setAnswer("")
+    setQuestions([])
+    setAnswers([])
+    setCurrentQIdx(0)
     setDirectInstruction("")
     setShowPreview(false)
     setPendingRating(null)
     setPendingFeedbackText("")
     setRejectReason(undefined)
+    setRejectOtherText("")
     setRejectRating(null)
   }, [post.id, post.content])
 
@@ -144,14 +154,17 @@ export function PostSlidePanel({
 
   async function openSharpen() {
     setMode("sharpening")
-    if (question) return
+    if (questions.length) return
     await run("sharpen", async () => {
       const res = await generateFollowup({
         idea: post.source_idea ?? content,
         angle: post.angle ?? "raw",
       })
-      if (res.success) setQuestion(res.data.question)
-      else setError(res.error)
+      if (res.success) {
+        setQuestions(res.data.questions.length ? res.data.questions : [res.data.question])
+        setAnswers(res.data.questions.length ? res.data.questions.map(() => "") : [""])
+        setCurrentQIdx(0)
+      } else setError(res.error)
     })
   }
 
@@ -163,16 +176,28 @@ export function PostSlidePanel({
         setContent(res.data.content)
         onPatch({ content: res.data.content })
         setMode("idle")
-        setAnswer("")
+        setQuestions([])
+        setAnswers([])
+        setCurrentQIdx(0)
         setDirectInstruction("")
-        setQuestion(null)
       } else setError(res.error)
     })
   }
 
+  function advanceQuestion() {
+    const current = answers[currentQIdx]?.trim()
+    if (!current) return
+    setCurrentQIdx((i) => i + 1)
+  }
+
   async function applySharpen() {
-    if (!answer.trim() || !question) return
-    await applyRefinement(`Work this detail in and sharpen the hook around it. Q: ${question} A: ${answer.trim()}`)
+    const qaPairs = questions
+      .map((q, i) => (answers[i]?.trim() ? `Q: ${q} A: ${answers[i]!.trim()}` : null))
+      .filter(Boolean)
+    if (!qaPairs.length) return
+    await applyRefinement(
+      `Work these details in and sharpen the post around them. ${qaPairs.join(" ")}`,
+    )
   }
 
   async function applyHookStyle(instruction: string) {
@@ -220,11 +245,15 @@ export function PostSlidePanel({
 
   async function reject() {
     await run("reject", async () => {
+      const reason =
+        rejectReason === "Other" && rejectOtherText.trim()
+          ? rejectOtherText.trim()
+          : rejectReason
       await recordDislike({
         variationText: content,
         angle: post.angle ?? undefined,
         idea: post.source_idea ?? undefined,
-        reason: rejectReason,
+        reason,
         rating: rejectRating ?? undefined,
       })
       const res = await deletePost({ id: post.id })
@@ -362,17 +391,46 @@ export function PostSlidePanel({
 
             {sharpenTab === "detail" && (
               <>
-                {busy === "sharpen" && !question ? (
+                {busy === "sharpen" && !questions.length ? (
                   <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <Loader2 className="size-4 animate-spin" /> Finding the right question…
+                    <Loader2 className="size-4 animate-spin" /> Digging into your idea…
                   </p>
-                ) : (
+                ) : questions.length > 0 && (
                   <>
-                    <p className="text-sm font-medium">{question}</p>
+                    {/* Progress dots */}
+                    {questions.length > 1 && (
+                      <div className="flex items-center gap-1.5">
+                        {questions.map((_, i) => (
+                          <span
+                            key={i}
+                            className={`size-1.5 rounded-full transition-colors ${
+                              i < currentQIdx
+                                ? "bg-primary"
+                                : i === currentQIdx
+                                  ? "bg-foreground"
+                                  : "bg-border"
+                            }`}
+                          />
+                        ))}
+                        <span className="ml-1 text-[11px] text-muted-foreground">
+                          {currentQIdx + 1} of {questions.length}
+                        </span>
+                      </div>
+                    )}
+
+                    <p className="text-sm font-medium">{questions[currentQIdx]}</p>
+
                     <div className="flex items-end gap-2">
                       <textarea
-                        value={answer}
-                        onChange={(e) => setAnswer(e.target.value)}
+                        value={answers[currentQIdx] ?? ""}
+                        onChange={(e) => {
+                          const val = e.target.value
+                          setAnswers((prev) => {
+                            const next = [...prev]
+                            next[currentQIdx] = val
+                            return next
+                          })
+                        }}
                         rows={2}
                         disabled={transcribing}
                         placeholder={recording ? "Listening…" : transcribing ? "Transcribing…" : "A specific detail works best"}
@@ -388,11 +446,26 @@ export function PostSlidePanel({
                         {transcribing ? <Loader2 className="size-3.5 animate-spin" /> : recording ? <Square className="size-3.5 fill-current" /> : <Mic className="size-3.5" />}
                       </button>
                     </div>
+
                     <div className="flex gap-2">
-                      <PillBtn onClick={applySharpen} disabled={!answer.trim() || busy === "apply"} primary>
-                        {busy === "apply" ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
-                        Apply
-                      </PillBtn>
+                      {currentQIdx < questions.length - 1 ? (
+                        <PillBtn
+                          onClick={advanceQuestion}
+                          disabled={!answers[currentQIdx]?.trim()}
+                          primary
+                        >
+                          Next →
+                        </PillBtn>
+                      ) : (
+                        <PillBtn
+                          onClick={applySharpen}
+                          disabled={!answers[currentQIdx]?.trim() || busy === "apply"}
+                          primary
+                        >
+                          {busy === "apply" ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
+                          Apply
+                        </PillBtn>
+                      )}
                       <PillBtn onClick={() => setMode("idle")}><X className="size-3.5" /> Cancel</PillBtn>
                     </div>
                   </>
@@ -570,6 +643,16 @@ export function PostSlidePanel({
                   </button>
                 ))}
               </div>
+              {rejectReason === "Other" && (
+                <textarea
+                  value={rejectOtherText}
+                  onChange={(e) => setRejectOtherText(e.target.value)}
+                  rows={2}
+                  autoFocus
+                  placeholder="What was wrong with it?"
+                  className="mt-2 w-full resize-none rounded-lg border border-border bg-background px-3 py-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/40 placeholder:text-muted-foreground/40"
+                />
+              )}
             </div>
             <div>
               <p className="mb-2 text-xs font-medium text-foreground/70">How close did it get? <span className="text-muted-foreground/50 font-normal">(optional)</span></p>
@@ -602,7 +685,7 @@ export function PostSlidePanel({
               </button>
               <button
                 type="button"
-                onClick={() => { setMode("idle"); setRejectReason(undefined); setRejectRating(null) }}
+                onClick={() => { setMode("idle"); setRejectReason(undefined); setRejectOtherText(""); setRejectRating(null) }}
                 className="text-xs text-muted-foreground/50 hover:text-muted-foreground"
               >
                 Never mind
@@ -635,37 +718,38 @@ export function PostSlidePanel({
         {/* Primary CTA */}
         {!isPublished && mode !== "rating" && mode !== "scheduling" && mode !== "rejecting" && (
           <>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => { setRatingCtx("approve"); setMode(isScheduled ? "scheduling" : "rating") }}
-                disabled={busy === "schedule" || !linkedinConnected}
-                title={!linkedinConnected ? "Connect LinkedIn to schedule posts" : undefined}
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-foreground py-2.5 text-sm font-semibold text-background transition-transform active:scale-[0.98] disabled:opacity-50"
-              >
-                <CalendarClock className="size-4" />
-                {isNeedsReview ? "Approve & schedule" : isScheduled ? "Reschedule" : "Schedule"}
-              </button>
-              <button
-                type="button"
-                onClick={() => { setRatingCtx("publish"); setMode("rating") }}
-                disabled={busy === "publish"}
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-foreground py-2.5 text-sm font-semibold text-background transition-transform active:scale-[0.98] disabled:opacity-50"
-              >
-                {busy === "publish" ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
-                Post now
-              </button>
-            </div>
-            {!linkedinConnected && (
-              <p className="text-center text-xs text-muted-foreground/70">
-                LinkedIn not connected —{" "}
+            {linkedinConnected ? (
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => { setRatingCtx("approve"); setMode(isScheduled ? "scheduling" : "rating") }}
+                  disabled={busy === "schedule"}
+                  className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-foreground py-2.5 text-sm font-semibold text-background transition-transform active:scale-[0.98] disabled:opacity-50"
+                >
+                  <CalendarClock className="size-4" />
+                  {isNeedsReview ? "Approve & schedule" : isScheduled ? "Reschedule" : "Schedule"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setRatingCtx("publish"); setMode("rating") }}
+                  disabled={busy === "publish"}
+                  className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-foreground py-2.5 text-sm font-semibold text-background transition-transform active:scale-[0.98] disabled:opacity-50"
+                >
+                  {busy === "publish" ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
+                  Post now
+                </button>
+              </div>
+            ) : (
+              <div className="rounded-xl border border-border bg-muted/40 px-4 py-3 space-y-2">
+                <p className="text-xs font-medium text-foreground/80">Connect LinkedIn to schedule or publish posts.</p>
                 <a
                   href="/api/linkedin/connect"
-                  className="underline underline-offset-2 transition-colors hover:text-foreground"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-foreground px-4 py-1.5 text-xs font-semibold text-background transition-transform active:scale-95"
                 >
-                  connect it now
+                  <ExternalLink className="size-3.5" />
+                  Connect LinkedIn
                 </a>
-              </p>
+              </div>
             )}
           </>
         )}
@@ -677,6 +761,22 @@ export function PostSlidePanel({
               <Copy className="size-3.5" />
               {copied ? "Copied" : "Copy"}
             </PillBtn>
+
+            {isNeedsReview && (
+              <PillBtn
+                onClick={async () => {
+                  await run("draft", async () => {
+                    const res = await movePostToDraft({ id: post.id })
+                    if (res.success) onPatch({ status: "draft" })
+                    else setError(res.error)
+                  })
+                }}
+                disabled={busy === "draft"}
+              >
+                {busy === "draft" ? <Loader2 className="size-3.5 animate-spin" /> : null}
+                Save as draft
+              </PillBtn>
+            )}
 
             {isNeedsReview ? (
               <PillBtn onClick={() => setMode("rejecting")} className="ml-auto text-muted-foreground">

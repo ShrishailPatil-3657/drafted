@@ -98,34 +98,45 @@ export function PostPopover({
             {error && <p className="mt-2 text-xs text-destructive">{error}</p>}
 
             <div className="mt-4 flex flex-wrap gap-1.5 border-t border-border/60 pt-3">
-              {post.status === "failed" && (
-                <Action onClick={() => run("retry", () => handlers.onRetry(post.id))} busy={busy === "retry"} primary>
-                  <RefreshCw className="size-3.5" /> Retry now
-                </Action>
-              )}
-              {onCalendar && (
-                <Action onClick={() => setMode("rescheduling")}>
-                  <CalendarClock className="size-3.5" /> Reschedule
-                </Action>
-              )}
-              {linkedinConnected && post.status !== "published" && (
-                <Action onClick={() => run("publish", () => handlers.onPublishNow(post.id))} busy={busy === "publish"}>
-                  <Send className="size-3.5" /> Publish now
-                </Action>
-              )}
-              {post.status === "published" && post.linkedin_post_urn && (
-                <Action
-                  onClick={() =>
-                    window.open(`https://www.linkedin.com/feed/update/${post.linkedin_post_urn}`, "_blank", "noopener")
-                  }
+              {linkedinConnected ? (
+                <>
+                  {post.status === "failed" && (
+                    <Action onClick={() => run("retry", () => handlers.onRetry(post.id))} busy={busy === "retry"} primary>
+                      <RefreshCw className="size-3.5" /> Retry now
+                    </Action>
+                  )}
+                  {onCalendar && (
+                    <Action onClick={() => setMode("rescheduling")}>
+                      <CalendarClock className="size-3.5" /> Reschedule
+                    </Action>
+                  )}
+                  {post.status !== "published" && (
+                    <Action onClick={() => run("publish", () => handlers.onPublishNow(post.id))} busy={busy === "publish"}>
+                      <Send className="size-3.5" /> Publish now
+                    </Action>
+                  )}
+                  {post.status === "published" && post.linkedin_post_urn && (
+                    <Action
+                      onClick={() =>
+                        window.open(`https://www.linkedin.com/feed/update/${post.linkedin_post_urn}`, "_blank", "noopener")
+                      }
+                    >
+                      <ExternalLink className="size-3.5" /> View
+                    </Action>
+                  )}
+                  {onCalendar && (
+                    <Action onClick={() => run("unschedule", () => handlers.onUnschedule(post.id))} busy={busy === "unschedule"}>
+                      <X className="size-3.5" /> Unschedule
+                    </Action>
+                  )}
+                </>
+              ) : (
+                <a
+                  href="/api/linkedin/connect"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-medium text-foreground/80 transition-colors hover:text-foreground"
                 >
-                  <ExternalLink className="size-3.5" /> View
-                </Action>
-              )}
-              {onCalendar && (
-                <Action onClick={() => run("unschedule", () => handlers.onUnschedule(post.id))} busy={busy === "unschedule"}>
-                  <X className="size-3.5" /> Unschedule
-                </Action>
+                  <ExternalLink className="size-3.5" /> Connect LinkedIn to manage this post
+                </a>
               )}
               <Action onClick={() => run("delete", () => handlers.onDelete(post.id))} busy={busy === "delete"} destructive>
                 <Trash2 className="size-3.5" /> Delete
