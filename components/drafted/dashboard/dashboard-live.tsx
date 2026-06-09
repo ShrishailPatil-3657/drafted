@@ -46,6 +46,7 @@ export function DashboardLive({
   userId,
   name,
   initialPosts,
+  linkedinConnected,
   voiceAccuracy,
   contentHealthMetrics,
   recentPublishedPosts,
@@ -123,7 +124,7 @@ export function DashboardLive({
       <div className="@container/main mx-auto hidden w-full max-w-295 px-4 py-8 md:block lg:px-8 lg:py-10">
         <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-start">
           <Greeting name={name} state={greetingState} />
-          <VoiceRing voice={voiceAccuracy} />
+          <VoiceRing voice={voiceAccuracy} linkedinConnected={linkedinConnected} />
         </div>
 
         <div className="mt-6">

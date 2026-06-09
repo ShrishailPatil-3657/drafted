@@ -143,7 +143,7 @@ export function ContentPipeline({ data }: { data: Pipeline }) {
           <p className="mt-1 text-xs text-muted-foreground/70">From idea to published, at a glance</p>
         </div>
         <Link
-          href="/dashboard/create"
+          href="/dashboard/posts"
           className="inline-flex items-center gap-1.5 rounded-full border border-border px-3.5 py-2 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
         >
           <PenLine className="size-3.5" />
@@ -157,7 +157,7 @@ export function ContentPipeline({ data }: { data: Pipeline }) {
             <PostCard key={p.id} excerpt={p.excerpt} tags={p.tags} date={timeAgo(p.createdAt)} index={i} />
           ))}
         </Column>
-        <Column columnKey="review" label="Review" count={review.length}>
+        <Column columnKey="review" label="Needs Review" count={review.length}>
           {review.map((p, i) => (
             <PostCard key={p.id} excerpt={p.excerpt} tags={p.tags} date={timeAgo(p.createdAt)} index={i} />
           ))}

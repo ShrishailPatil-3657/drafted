@@ -21,11 +21,18 @@ export default async function DashboardLayout({
   } = await supabase.auth.getUser()
   if (!user) redirect("/login")
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("onboarding_completed, full_name, avatar_url")
-    .eq("id", user.id)
-    .single()
+  const [{ data: profile }, { count: reviewCount }] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("onboarding_completed, full_name, avatar_url")
+      .eq("id", user.id)
+      .single(),
+    supabase
+      .from("posts")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", user.id)
+      .eq("status", "review"),
+  ])
 
   if (!profile?.onboarding_completed) redirect("/onboarding")
 
@@ -46,6 +53,7 @@ export default async function DashboardLayout({
     >
       <AppSidebar
         variant="inset"
+        reviewCount={reviewCount ?? 0}
         user={{
           name: profile?.full_name ?? user.email?.split("@")[0] ?? "You",
           email: user.email ?? "",

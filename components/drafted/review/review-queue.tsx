@@ -209,7 +209,27 @@ function FailedNote({ captureId, onRetry }: { captureId: string; onRetry: () => 
   )
 }
 
-type Mode = "idle" | "editing" | "scheduling" | "sharpening"
+const REJECTION_REASONS = [
+  "Didn't sound like me",
+  "Too generic",
+  "Too long",
+  "Too polished",
+  "Wrong lesson",
+  "Missed the point",
+] as const
+
+type Mode = "idle" | "editing" | "rating" | "scheduling" | "sharpening" | "rejecting"
+type RatingContext = "approve" | "publish"
+type SharpenTab = "detail" | "hook" | "direct"
+
+const HOOK_STYLES = [
+  { key: "question", label: "Question", instruction: "Rewrite the opening hook as a compelling question that makes the reader stop and think." },
+  { key: "story", label: "Story moment", instruction: "Rewrite the opening hook by dropping into a specific moment — a scene, a sentence, a detail that pulls the reader in." },
+  { key: "bold", label: "Bold claim", instruction: "Rewrite the opening hook as a bold, direct statement the founder would stand behind." },
+  { key: "contrarian", label: "Contrarian", instruction: "Rewrite the opening hook by challenging the obvious take — the thing everyone assumes but is wrong about." },
+  { key: "number", label: "Data-led", instruction: "Rewrite the opening hook by leading with a specific number, stat, or concrete result." },
+  { key: "howto", label: "How-to", instruction: "Rewrite the opening hook as a direct, actionable line — what you do, not what happened." },
+] as const
 
 function PostCard({
   post,
@@ -223,14 +243,25 @@ function PostCard({
   onUpdate: (content: string) => void
 }) {
   const [mode, setMode] = useState<Mode>("idle")
+  const [ratingCtx, setRatingCtx] = useState<RatingContext>("approve")
+  const [pendingRating, setPendingRating] = useState<number | null>(null)
+  const [pendingFeedbackText, setPendingFeedbackText] = useState("")
+  const [rejectReason, setRejectReason] = useState<string | undefined>(undefined)
+  const [rejectRating, setRejectRating] = useState<number | null>(null)
+  const [sharpenTab, setSharpenTab] = useState<SharpenTab>("detail")
   const [draft, setDraft] = useState(post.content)
   const [question, setQuestion] = useState<string | null>(null)
   const [answer, setAnswer] = useState("")
+  const [directInstruction, setDirectInstruction] = useState("")
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const voice = useVoiceCapture((transcript) => {
-    setAnswer((prev) => (prev ? `${prev} ${transcript}` : transcript))
+    if (sharpenTab === "direct") {
+      setDirectInstruction((prev) => (prev ? `${prev} ${transcript}` : transcript))
+    } else {
+      setAnswer((prev) => (prev ? `${prev} ${transcript}` : transcript))
+    }
   })
   const recording = voice.status === "recording"
   const transcribing = voice.status === "transcribing"
@@ -268,26 +299,45 @@ function PostCard({
     })
   }
 
-  async function applySharpen() {
-    if (!answer.trim() || !question) return
+  async function applyRefinement(instruction: string) {
     await run("apply", async () => {
-      const res = await refinePost({
-        content: post.content,
-        instruction: `Work this detail in and sharpen the hook around it. Q: ${question} A: ${answer.trim()}`,
-      })
+      const res = await refinePost({ content: post.content, instruction })
       if (res.success) {
+        // Persist to DB so it survives page reload
+        await saveDraft({ id: post.id, content: res.data.content })
         onUpdate(res.data.content)
         setDraft(res.data.content)
         setMode("idle")
         setAnswer("")
+        setDirectInstruction("")
         setQuestion(null)
       } else setError(res.error)
     })
   }
 
+  async function applySharpen() {
+    if (!answer.trim() || !question) return
+    await applyRefinement(`Work this detail in and sharpen the hook around it. Q: ${question} A: ${answer.trim()}`)
+  }
+
+  async function applyHookStyle(instruction: string) {
+    await applyRefinement(`${instruction} Keep the body of the post intact — only change the opening hook.`)
+  }
+
+  async function applyDirectInstruction() {
+    if (!directInstruction.trim()) return
+    await applyRefinement(directInstruction.trim())
+  }
+
   async function approve(iso: string) {
     await run("schedule", async () => {
-      const res = await schedulePost({ id: post.id, content: post.content, scheduledFor: iso })
+      const res = await schedulePost({
+        id: post.id,
+        content: post.content,
+        scheduledFor: iso,
+        rating: pendingRating ?? undefined,
+        feedbackText: pendingFeedbackText.trim() || undefined,
+      })
       if (res.success) onRemove()
       else setError(res.error)
     })
@@ -295,7 +345,12 @@ function PostCard({
 
   async function publishNow() {
     await run("publish", async () => {
-      const res = await publishPost({ id: post.id, content: post.content })
+      const res = await publishPost({
+        id: post.id,
+        content: post.content,
+        rating: pendingRating ?? undefined,
+        feedbackText: pendingFeedbackText.trim() || undefined,
+      })
       if (res.success) onRemove()
       else setError(res.error)
     })
@@ -307,6 +362,8 @@ function PostCard({
         variationText: post.content,
         angle: post.angle ?? undefined,
         idea: post.source_idea ?? undefined,
+        reason: rejectReason,
+        rating: rejectRating ?? undefined,
       })
       const res = await deletePost({ id: post.id })
       if (res.success) onRemove()
@@ -337,61 +394,181 @@ function PostCard({
       )}
 
       {mode === "sharpening" && (
-        <div className="mt-3 rounded-xl border border-primary/20 bg-primary/4 p-3">
-          {busy === "sharpen" && !question ? (
-            <p className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Loader2 className="size-4 animate-spin" /> Finding the sharpest question…
-            </p>
-          ) : (
+        <div className="mt-3 rounded-xl border border-primary/20 bg-primary/5 p-3 space-y-3">
+          {/* Tab switcher */}
+          <div className="flex gap-1 rounded-lg border border-border/60 bg-background p-0.5 w-fit">
+            {([["detail", "Add detail"], ["hook", "Change hook"], ["direct", "My suggestion"]] as const).map(([tab, label]) => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setSharpenTab(tab)}
+                className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${sharpenTab === tab ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {/* Tab: Add detail (original sharpen flow) */}
+          {sharpenTab === "detail" && (
             <>
-              <p className="text-sm font-medium">{question}</p>
-              <div className="mt-2 flex items-end gap-2">
+              {busy === "sharpen" && !question ? (
+                <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Loader2 className="size-4 animate-spin" /> Finding the right question…
+                </p>
+              ) : (
+                <>
+                  <p className="text-sm font-medium">{question}</p>
+                  <div className="flex items-end gap-2">
+                    <textarea
+                      value={answer}
+                      onChange={(e) => setAnswer(e.target.value)}
+                      rows={2}
+                      disabled={transcribing}
+                      placeholder={recording ? "Listening…" : transcribing ? "Transcribing…" : "A specific detail works best"}
+                      className="flex-1 resize-none rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-60"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => (recording ? voice.stop() : void voice.start())}
+                      disabled={transcribing}
+                      aria-label={recording ? "Stop" : "Speak"}
+                      className={`mb-0.5 grid size-9 shrink-0 place-items-center rounded-lg border transition-colors disabled:opacity-50 ${recording ? "border-transparent bg-primary text-primary-foreground" : "border-border text-muted-foreground hover:text-foreground"}`}
+                    >
+                      {transcribing ? <Loader2 className="size-3.5 animate-spin" /> : recording ? <Square className="size-3.5 fill-current" /> : <Mic className="size-3.5" />}
+                    </button>
+                  </div>
+                  <div className="flex gap-2">
+                    <PillBtn onClick={applySharpen} disabled={!answer.trim() || busy === "apply"} primary>
+                      {busy === "apply" ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
+                      Apply
+                    </PillBtn>
+                    <PillBtn onClick={() => setMode("idle")}><X className="size-3.5" /> Cancel</PillBtn>
+                  </div>
+                </>
+              )}
+            </>
+          )}
+
+          {/* Tab: Change hook */}
+          {sharpenTab === "hook" && (
+            <>
+              <p className="text-xs text-muted-foreground">Pick a hook style — rewrites only the opening line.</p>
+              <div className="flex flex-wrap gap-1.5">
+                {HOOK_STYLES.map((style) => (
+                  <button
+                    key={style.key}
+                    type="button"
+                    disabled={busy === "apply"}
+                    onClick={() => applyHookStyle(style.instruction)}
+                    className="rounded-full border border-border px-3 py-1.5 text-xs font-medium text-foreground/80 transition-colors hover:border-foreground/40 hover:text-foreground disabled:opacity-50"
+                  >
+                    {busy === "apply" ? <Loader2 className="inline size-3 animate-spin mr-1" /> : null}
+                    {style.label}
+                  </button>
+                ))}
+              </div>
+              <PillBtn onClick={() => setMode("idle")} className="mt-1"><X className="size-3.5" /> Cancel</PillBtn>
+            </>
+          )}
+
+          {/* Tab: Direct suggestion */}
+          {sharpenTab === "direct" && (
+            <>
+              <p className="text-xs text-muted-foreground">Tell me exactly what to change.</p>
+              <div className="flex items-end gap-2">
                 <textarea
-                  value={answer}
-                  onChange={(e) => setAnswer(e.target.value)}
+                  value={directInstruction}
+                  onChange={(e) => setDirectInstruction(e.target.value)}
                   rows={2}
                   disabled={transcribing}
-                  placeholder={
-                    recording
-                      ? "Listening… tap the square when done"
-                      : transcribing
-                        ? "Transcribing…"
-                        : "Your answer — a specific detail works best"
-                  }
+                  placeholder={recording ? "Listening…" : transcribing ? "Transcribing…" : "e.g. Make the hook shorter, add the $10k number"}
                   className="flex-1 resize-none rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-60"
                 />
                 <button
                   type="button"
                   onClick={() => (recording ? voice.stop() : void voice.start())}
                   disabled={transcribing}
-                  aria-label={recording ? "Stop recording" : "Speak your answer"}
-                  className={`mb-0.5 grid size-9 shrink-0 place-items-center rounded-lg border transition-colors disabled:opacity-50 ${
-                    recording
-                      ? "border-transparent bg-primary text-primary-foreground"
-                      : "border-border text-muted-foreground hover:text-foreground"
-                  }`}
+                  aria-label={recording ? "Stop" : "Speak"}
+                  className={`mb-0.5 grid size-9 shrink-0 place-items-center rounded-lg border transition-colors disabled:opacity-50 ${recording ? "border-transparent bg-primary text-primary-foreground" : "border-border text-muted-foreground hover:text-foreground"}`}
                 >
-                  {transcribing ? (
-                    <Loader2 className="size-3.5 animate-spin" />
-                  ) : recording ? (
-                    <Square className="size-3.5 fill-current" />
-                  ) : (
-                    <Mic className="size-3.5" />
-                  )}
+                  {transcribing ? <Loader2 className="size-3.5 animate-spin" /> : recording ? <Square className="size-3.5 fill-current" /> : <Mic className="size-3.5" />}
                 </button>
               </div>
-              {voice.error && <p className="mt-1 text-xs text-destructive">{voice.error}</p>}
-              <div className="mt-2 flex gap-2">
-                <PillBtn onClick={applySharpen} disabled={!answer.trim() || busy === "apply"} primary>
+              {voice.error && <p className="text-xs text-destructive">{voice.error}</p>}
+              <div className="flex gap-2">
+                <PillBtn onClick={applyDirectInstruction} disabled={!directInstruction.trim() || busy === "apply"} primary>
                   {busy === "apply" ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
-                  Sharpen
+                  Rewrite
                 </PillBtn>
-                <PillBtn onClick={() => setMode("idle")}>
-                  <X className="size-3.5" /> Cancel
-                </PillBtn>
+                <PillBtn onClick={() => setMode("idle")}><X className="size-3.5" /> Cancel</PillBtn>
               </div>
             </>
           )}
+
+          {voice.error && sharpenTab !== "direct" && <p className="text-xs text-destructive">{voice.error}</p>}
+        </div>
+      )}
+
+      {mode === "rating" && (
+        <div className="mt-3 rounded-xl border border-border bg-card/60 p-4 space-y-3">
+          <p className="text-xs font-medium text-foreground/70">How much do you like this post?</p>
+          <div className="flex flex-wrap gap-1.5">
+            {[1,2,3,4,5,6,7,8,9,10].map((n) => (
+              <button
+                key={n}
+                type="button"
+                onClick={() => setPendingRating(pendingRating === n ? null : n)}
+                className={`size-8 rounded-lg text-xs font-semibold transition-colors ${
+                  pendingRating === n
+                    ? "bg-foreground text-background"
+                    : "border border-border text-foreground/60 hover:border-foreground/40 hover:text-foreground"
+                }`}
+              >
+                {n}
+              </button>
+            ))}
+          </div>
+          <input
+            type="text"
+            value={pendingFeedbackText}
+            onChange={(e) => setPendingFeedbackText(e.target.value)}
+            placeholder="What works about it? (optional)"
+            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/40 placeholder:text-muted-foreground/40"
+          />
+          <div className="flex items-center gap-2">
+            <PillBtn
+              primary
+              disabled={busy === "publish" || busy === "schedule"}
+              onClick={() => {
+                if (ratingCtx === "publish") {
+                  void publishNow()
+                  setMode("idle")
+                } else {
+                  setMode("scheduling")
+                }
+              }}
+            >
+              {(busy === "publish" || busy === "schedule") ? <Loader2 className="size-3.5 animate-spin" /> : <CalendarClock className="size-3.5" />}
+              {ratingCtx === "publish" ? "Publish now" : "Continue →"}
+            </PillBtn>
+            <button
+              type="button"
+              onClick={() => {
+                setPendingRating(null)
+                setPendingFeedbackText("")
+                if (ratingCtx === "publish") {
+                  void publishNow()
+                  setMode("idle")
+                } else {
+                  setMode("scheduling")
+                }
+              }}
+              className="text-xs text-muted-foreground/60 hover:text-muted-foreground"
+            >
+              Skip
+            </button>
+          </div>
         </div>
       )}
 
@@ -403,9 +580,70 @@ function PostCard({
         />
       )}
 
+      {mode === "rejecting" && (
+        <div className="mt-3 rounded-xl border border-border bg-card/60 p-4 space-y-3">
+          <div>
+            <p className="mb-2 text-xs font-medium text-foreground/70">What was wrong with this post?</p>
+            <div className="flex flex-wrap gap-1.5">
+              {REJECTION_REASONS.map((reason) => (
+                <button
+                  key={reason}
+                  type="button"
+                  onClick={() => setRejectReason(rejectReason === reason ? undefined : reason)}
+                  className={`rounded-full border px-2.5 py-1 text-xs transition-colors ${
+                    rejectReason === reason
+                      ? "border-destructive/60 bg-destructive/10 text-foreground"
+                      : "border-border text-foreground/70 hover:border-destructive/40 hover:text-foreground"
+                  }`}
+                >
+                  {reason}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <p className="mb-2 text-xs font-medium text-foreground/70">How close did it get? <span className="text-muted-foreground/50 font-normal">(optional)</span></p>
+            <div className="flex flex-wrap gap-1.5">
+              {[1,2,3,4,5,6,7,8,9,10].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => setRejectRating(rejectRating === n ? null : n)}
+                  className={`size-8 rounded-lg text-xs font-semibold transition-colors ${
+                    rejectRating === n
+                      ? "bg-foreground text-background"
+                      : "border border-border text-foreground/60 hover:border-foreground/40 hover:text-foreground"
+                  }`}
+                >
+                  {n}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              disabled={busy === "reject"}
+              onClick={() => reject()}
+              className="inline-flex items-center gap-1.5 rounded-full border border-destructive/40 px-4 py-1.5 text-xs font-semibold text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-50"
+            >
+              {busy === "reject" ? <Loader2 className="size-3 animate-spin" /> : null}
+              Reject post
+            </button>
+            <button
+              type="button"
+              onClick={() => { setMode("idle"); setRejectReason(undefined); setRejectRating(null) }}
+              className="text-xs text-muted-foreground/50 hover:text-muted-foreground"
+            >
+              Never mind
+            </button>
+          </div>
+        </div>
+      )}
+
       {error && <p className="mt-2 text-xs text-destructive">{error}</p>}
 
-      {mode !== "scheduling" && (
+      {mode !== "rating" && mode !== "scheduling" && mode !== "rejecting" && (
         <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
           {mode === "editing" ? (
             <>
@@ -419,25 +657,43 @@ function PostCard({
             </>
           ) : (
             <>
-              <PillBtn onClick={() => setMode("scheduling")} primary>
+              <PillBtn
+                onClick={() => { setRatingCtx("approve"); setMode("rating") }}
+                primary
+                disabled={!linkedinConnected}
+                title={!linkedinConnected ? "Connect LinkedIn to schedule posts" : undefined}
+              >
                 <CalendarClock className="size-3.5" /> Approve &amp; schedule
               </PillBtn>
-              {linkedinConnected && (
-                <PillBtn onClick={publishNow} disabled={busy === "publish"}>
-                  {busy === "publish" ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
-                  Publish now
-                </PillBtn>
-              )}
+              <PillBtn
+                onClick={() => { setRatingCtx("publish"); setMode("rating") }}
+                primary
+                disabled={busy === "publish" || !linkedinConnected}
+                title={!linkedinConnected ? "Connect LinkedIn to post directly" : undefined}
+              >
+                {busy === "publish" ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
+                Post now
+              </PillBtn>
               <PillBtn onClick={() => setMode("editing")}>
                 <Pencil className="size-3.5" /> Edit
               </PillBtn>
               <PillBtn onClick={openSharpen}>
                 <Sparkles className="size-3.5" /> Sharpen
               </PillBtn>
-              <PillBtn onClick={reject} disabled={busy === "reject"} className="ml-auto text-muted-foreground">
-                {busy === "reject" ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
-                Reject
+              <PillBtn onClick={() => setMode("rejecting")} className="ml-auto text-muted-foreground">
+                <Trash2 className="size-3.5" /> Reject
               </PillBtn>
+              {!linkedinConnected && (
+                <p className="w-full text-xs text-muted-foreground/70">
+                  LinkedIn not connected —{" "}
+                  <a
+                    href="/api/linkedin/connect"
+                    className="underline underline-offset-2 transition-colors hover:text-foreground"
+                  >
+                    connect it now
+                  </a>
+                </p>
+              )}
             </>
           )}
         </div>
@@ -451,12 +707,14 @@ function PillBtn({
   onClick,
   disabled,
   primary,
+  title,
   className = "",
 }: {
   children: React.ReactNode
   onClick: () => void
   disabled?: boolean
   primary?: boolean
+  title?: string
   className?: string
 }) {
   return (
@@ -464,6 +722,7 @@ function PillBtn({
       type="button"
       onClick={onClick}
       disabled={disabled}
+      title={title}
       className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${
         primary
           ? "bg-foreground text-background active:scale-95"

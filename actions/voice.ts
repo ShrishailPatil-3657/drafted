@@ -1,8 +1,10 @@
 'use server'
 
 import { cookies } from 'next/headers'
+import { after } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { buildVoicePreviewPrompt } from '@/lib/ai/client'
+import { buildVoicePreviewPrompt, extractMemoryFromSamplePosts } from '@/lib/ai/client'
+import { upsertFounderMemory } from '@/actions/memory'
 import type { VoiceAnswers, GeneratedVoiceProfile } from '@/types/voice'
 
 export async function saveVoiceProfile(
@@ -85,6 +87,48 @@ export async function saveVoiceProfile(
     return { success: false, error: 'Failed to save profile. Please try again.' }
   }
 
+  // Fire-and-forget: extract beliefs/themes/dictionary from sample posts and seed founder memory
+  const samplePosts = step4?.raw_posts?.filter(Boolean) ?? []
+  const founderType = step0?.founder_type ?? null
+  after(async () => {
+    try {
+      const extracted = samplePosts.length
+        ? await extractMemoryFromSamplePosts(samplePosts)
+        : { beliefs: [], anti_beliefs: [], themes: [], dictionary: {} }
+
+      await upsertFounderMemory({
+        beliefs: extracted.beliefs,
+        anti_beliefs: extracted.anti_beliefs,
+        recurring_themes: extracted.themes,
+        founder_dictionary: extracted.dictionary,
+        founder_type: founderType,
+      })
+    } catch (err) {
+      console.error('[saveVoiceProfile] memory extraction:', err)
+    }
+  })
+
+  return { success: true }
+}
+
+export async function savePostFooter(
+  footer: string
+): Promise<{ success: boolean; error?: string }> {
+  await cookies()
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) return { success: false, error: 'Not authenticated' }
+
+  const { error } = await supabase
+    .from('voice_profiles')
+    .upsert({ user_id: user.id, post_footer: footer.trim() || null }, { onConflict: 'user_id' })
+
+  if (error) {
+    console.error('[savePostFooter]', error)
+    return { success: false, error: 'Could not save footer.' }
+  }
   return { success: true }
 }
 

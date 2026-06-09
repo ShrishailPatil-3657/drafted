@@ -15,6 +15,7 @@ import {
   detectPostMentions,
   generateFollowup,
   generateVariations,
+  getRecognitionScore,
   publishPost,
   recordDislike,
   refinePost,
@@ -53,8 +54,9 @@ export function CreatePostFlow({
 
   const [idea, setIdea] = React.useState("")
   const [angle, setAngle] = React.useState<PostAngle>("raw")
-  const [followupQuestion, setFollowupQuestion] = React.useState("")
-  const [followupAnswer, setFollowupAnswer] = React.useState("")
+  const [customAngle, setCustomAngle] = React.useState("")
+  const [followupQuestions, setFollowupQuestions] = React.useState<string[]>([])
+  const [followupAnswers, setFollowupAnswers] = React.useState<string[]>([])
   const [variations, setVariations] = React.useState<string[]>([])
   const [activeVariation, setActiveVariation] = React.useState(0)
   const [content, setContent] = React.useState("")
@@ -71,16 +73,19 @@ export function CreatePostFlow({
   const [autosave, setAutosave] = React.useState<"idle" | "saving" | "saved">("idle")
   const [error, setError] = React.useState<string | null>(null)
   const [doneKind, setDoneKind] = React.useState<"published" | "scheduled">("published")
+  const [recognitionScore, setRecognitionScore] = React.useState<number | null>(null)
 
   // ─── transitions ───
-  async function runVariations(answer: string, feedback = "", previous?: string[]) {
+  async function runVariations(answers: string[], feedback = "", previous?: string[]) {
     setBusy(true)
     setError(null)
     const res = await generateVariations({
       idea,
       angle,
-      followupQuestion,
-      followupAnswer: answer,
+      customAngle: angle === "other" ? customAngle : undefined,
+      followupQuestion: followupQuestions[0],
+      followupAnswer: answers[0],
+      followupAnswers: answers,
       feedback: feedback.trim() || undefined,
       previous: previous && previous.length ? previous : undefined,
     })
@@ -96,13 +101,13 @@ export function CreatePostFlow({
     setError(null)
     const res = await generateFollowup({ idea, angle })
     setBusy(false)
-    if (res.success && res.data.question) {
-      setFollowupAnswer("") // fresh question gets a fresh answer
-      setFollowupQuestion(res.data.question)
+    if (res.success && res.data.questions.length > 0) {
+      setFollowupAnswers(new Array(res.data.questions.length).fill(""))
+      setFollowupQuestions(res.data.questions)
       setStage("followup")
     } else {
       // No follow-up available — go straight to writing.
-      await runVariations("")
+      await runVariations([])
     }
   }
 
@@ -124,8 +129,8 @@ export function CreatePostFlow({
       content: picked,
       angle,
       sourceIdea: idea,
-      followupQuestion: followupQuestion || undefined,
-      followupAnswer: followupAnswer || undefined,
+      followupQuestion: followupQuestions[0] || undefined,
+      followupAnswer: followupAnswers[0] || undefined,
       variations,
     })
     if (res.success) {
@@ -163,6 +168,16 @@ export function CreatePostFlow({
     }, 1200)
     return () => clearTimeout(t)
   }, [content, stage, postId, angle, idea, media])
+
+  // ─── recognition score (debounced, editor only) ───
+  React.useEffect(() => {
+    if (stage !== "editor" || !content.trim() || !postId) return
+    const t = setTimeout(async () => {
+      const res = await getRecognitionScore({ postId, content })
+      if (res.success) setRecognitionScore(res.data.score)
+    }, 2000)
+    return () => clearTimeout(t)
+  }, [content, stage, postId])
 
   async function onRefine(instruction: string) {
     capture({ event: "post_refined", instruction })
@@ -279,8 +294,9 @@ export function CreatePostFlow({
     setStage("compose")
     setIdea("")
     setAngle("raw")
-    setFollowupQuestion("")
-    setFollowupAnswer("")
+    setCustomAngle("")
+    setFollowupQuestions([])
+    setFollowupAnswers([])
     setVariations([])
     setContent("")
     setPostId(undefined)
@@ -289,6 +305,7 @@ export function CreatePostFlow({
     setMentions([])
     setDetectedNames([])
     setAutosave("idle")
+    setRecognitionScore(null)
     firstEditorRender.current = true
   }
 
@@ -373,6 +390,8 @@ export function CreatePostFlow({
           setIdea={setIdea}
           angle={angle}
           setAngle={setAngle}
+          customAngle={customAngle}
+          setCustomAngle={setCustomAngle}
           mode={mode}
           setMode={setMode}
           onGenerate={onGenerate}
@@ -382,16 +401,20 @@ export function CreatePostFlow({
 
       {stage === "followup" && (
         <Followup
-          question={followupQuestion}
-          answer={followupAnswer}
-          setAnswer={setFollowupAnswer}
+          questions={followupQuestions}
+          answers={followupAnswers}
+          setAnswer={(i, v) => setFollowupAnswers((prev) => {
+            const next = [...prev]
+            next[i] = v
+            return next
+          })}
           onContinue={() => {
             capture({ event: "post_followup_completed", angle })
-            runVariations(followupAnswer)
+            runVariations(followupAnswers)
           }}
           onSkip={() => {
             capture({ event: "post_followup_skipped", angle })
-            runVariations("")
+            runVariations([])
           }}
           onBack={() => setStage("compose")}
           generating={busy}
@@ -404,7 +427,7 @@ export function CreatePostFlow({
           onSelect={onPickVariation}
           onRegenerate={(notes) => {
             capture({ event: "post_variations_regenerated", angle })
-            runVariations(followupAnswer, notes, variations)
+            runVariations(followupAnswers, notes, variations)
           }}
           onBack={() => setStage("compose")}
           onDislike={(i, reason) => {
@@ -444,6 +467,7 @@ export function CreatePostFlow({
           onPublish={onPublish}
           publishing={publishing}
           scheduling={scheduling}
+          recognitionScore={recognitionScore}
         />
       )}
 

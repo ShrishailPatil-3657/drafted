@@ -15,8 +15,6 @@ import {
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
 import {
-  PenLineIcon,
-  InboxIcon,
   FileTextIcon,
   MicIcon,
   ChartBarIcon,
@@ -24,39 +22,6 @@ import {
   Settings2Icon,
   CircleHelpIcon,
 } from "lucide-react"
-
-const navMain = [
-  {
-    title: "Create Post",
-    url: "/dashboard/create",
-    icon: <PenLineIcon />,
-  },
-  {
-    title: "Review",
-    url: "/dashboard/review",
-    icon: <InboxIcon />,
-  },
-  {
-    title: "My Posts",
-    url: "/dashboard/posts",
-    icon: <FileTextIcon />,
-  },
-  {
-    title: "Voice Profile",
-    url: "/dashboard/voice",
-    icon: <MicIcon />,
-  },
-  {
-    title: "Analytics",
-    url: "/dashboard/analytics",
-    icon: <ChartBarIcon />,
-  },
-  {
-    title: "Calendar",
-    url: "/dashboard/calendar",
-    icon: <CalendarIcon />,
-  },
-]
 
 const navSecondary = [
   {
@@ -77,9 +42,34 @@ interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
     email: string
     avatar: string
   }
+  reviewCount?: number
 }
 
-export function AppSidebar({ user, ...props }: AppSidebarProps) {
+export function AppSidebar({ user, reviewCount = 0, ...props }: AppSidebarProps) {
+  const navMain = [
+    {
+      title: "Posts",
+      url: "/dashboard/posts",
+      icon: <FileTextIcon />,
+      badge: reviewCount,
+    },
+    {
+      title: "Voice Profile",
+      url: "/dashboard/voice",
+      icon: <MicIcon />,
+    },
+    {
+      title: "Analytics",
+      url: "/dashboard/analytics",
+      icon: <ChartBarIcon />,
+    },
+    {
+      title: "Calendar",
+      url: "/dashboard/calendar",
+      icon: <CalendarIcon />,
+    },
+  ]
+
   return (
     <Sidebar collapsible="offcanvas" {...props}>
       <SidebarHeader>

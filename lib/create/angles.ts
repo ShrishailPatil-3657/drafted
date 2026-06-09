@@ -3,7 +3,7 @@
  * Client-safe (plain data, no server imports) so both the UI and the AI layer
  * share one source of truth.
  */
-export type PostAngle = "raw" | "story" | "lesson" | "hot_take" | "playbook" | "win"
+export type PostAngle = "raw" | "story" | "lesson" | "hot_take" | "playbook" | "win" | "other"
 
 export type AngleMeta = {
   key: PostAngle
@@ -53,6 +53,12 @@ export const ANGLES: AngleMeta[] = [
     hint: "Build in public",
     instruction:
       "Share the milestone honestly and specifically. Proud, not boastful. Include the real numbers or details.",
+  },
+  {
+    key: "other",
+    label: "Other",
+    hint: "Your own angle",
+    instruction: "Follow the founder's custom angle instructions.",
   },
 ]
 

@@ -1,6 +1,16 @@
 import { createGroq } from '@ai-sdk/groq'
 import { generateText, streamText } from 'ai'
-import type { VoiceAnswers, GeneratedVoiceProfile } from '@/types/voice'
+import type {
+  VoiceAnswers,
+  GeneratedVoiceProfile,
+  FounderMemory,
+  VoiceMetrics,
+  PreGenerationContext,
+  StoryExtraction,
+  BeliefExtraction,
+  EmotionExtraction,
+  TensionExtraction,
+} from '@/types/voice'
 import { angleInstruction } from '@/lib/create/angles'
 
 const groq = createGroq({
@@ -240,6 +250,14 @@ Rules:
 const GLOBAL_BANNED =
   'game-changer, powerful, seamless, leverage, synergy, excited to share, thrilled to announce, revolutionary, best-in-class, cutting-edge, robust, holistic, empower, supercharge, unlock, journey, ecosystem, paradigm, disruptive, realized, I\'ve been thinking, Here\'s the thing, Let me be honest, It\'s no secret, The truth is, transformative, impactful, In a world where, What if I told you, This is your sign'
 
+/** Strip trailing whitespace from each line and collapse multiple blank lines to one. */
+function normalizePostFormatting(text: string): string {
+  return text
+    .replace(/[ \t]+$/gm, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
 export type FeedbackLearnings = {
   insights: string[]
   avoid: string[]
@@ -257,7 +275,7 @@ export function buildVoiceSystemPrompt(
     '- First line is the hook — short, punchy, stands alone (this is what shows before "...see more")',
     '- Hook must NOT start with "I realized", "I\'ve been", "Here\'s", "Did you know", or a question',
     '- Hook must state the tension or truth directly — not set it up',
-    '- Blank line between every paragraph — no wall-of-text',
+    '- Exactly one blank line between paragraphs — never two or more consecutive blank lines',
     '- Max 2–3 lines per paragraph',
     '- No markdown: no **, no ##, no bullet hyphens — LinkedIn renders them as literal characters',
     '- No hashtags unless the founder\'s own writing samples use them',
@@ -391,11 +409,11 @@ Output only the 3 posts and the separators. No numbering, no labels, no commenta
 
   const parts = text
     .split(/<<<\s*POST\s*>>>/i)
-    .map((p) => p.trim())
+    .map((p) => normalizePostFormatting(p))
     .filter(Boolean)
 
   // Fall back to the whole output if the model ignored the delimiter.
-  const variations = parts.length >= 2 ? parts : [text.trim()]
+  const variations = parts.length >= 2 ? parts : [normalizePostFormatting(text)]
   return variations.slice(0, 3)
 }
 
@@ -437,12 +455,12 @@ Output only the ${angles.length} posts and the separators. No numbering, no labe
 
   const parts = text
     .split(/<<<\s*POST\s*>>>/i)
-    .map((p) => p.trim())
+    .map((p) => normalizePostFormatting(p))
     .filter(Boolean)
 
   // Map each returned post to its angle by position. If the model ignored the
   // delimiter we keep the single block under the first angle rather than lose it.
-  const posts = (parts.length >= 2 ? parts : [text.trim()]).slice(0, angles.length)
+  const posts = (parts.length >= 2 ? parts : [normalizePostFormatting(text)]).slice(0, angles.length)
   return posts.map((content, i) => ({ angle: angles[i] ?? angles[0] ?? 'raw', content }))
 }
 
@@ -465,18 +483,22 @@ export async function refinePostText(input: {
   content: string
   instruction: string
   profile: GeneratedVoiceProfile | null
+  postFooter?: string | null
 }): Promise<string> {
+  const footerNote = input.postFooter?.trim()
+    ? `\n\nIMPORTANT: The post ends with this signature — do not modify, move, or remove it:\n${input.postFooter.trim()}`
+    : ''
   const { text } = await generateText({
     model: groq(MODEL),
     system: `${buildVoiceSystemPrompt(input.profile)}
 
-You are editing an existing post, not rewriting it from scratch. Preserve the core idea, the specific details, the short sentence rhythm, and the intentional white space. The last line must land harder than everything above it — do not soften it. Output only the edited post text.`,
+You are editing an existing post, not rewriting it from scratch. Preserve the core idea, the specific details, the short sentence rhythm, and the intentional white space. The last line must land harder than everything above it — do not soften it. Output only the edited post text.${footerNote}`,
     prompt: `Edit this post: ${input.instruction}
 
 Post:
 ${input.content}`,
   })
-  return text.trim()
+  return normalizePostFormatting(text)
 }
 
 export async function enrichVoiceProfileFromFeedback(input: {
@@ -484,6 +506,12 @@ export async function enrichVoiceProfileFromFeedback(input: {
   badPosts: string[]
   dislikes: string[]
   currentLearnings: string | null
+  /** Posts the founder rated 7–10: loved */
+  highRatedPosts?: string[]
+  /** Posts the founder approved but rated 1–4: weak fit */
+  lowRatedApprovedPosts?: string[]
+  /** Rejected drafts with their numeric rating */
+  ratedDislikes?: Array<{ text: string; rating: number }>
 }): Promise<FeedbackLearnings> {
   const goodSection = input.goodPosts.length
     ? `Posts the founder approved (rated good):\n${input.goodPosts.map((p, i) => `[${i + 1}] ${p}`).join('\n\n')}`
@@ -494,6 +522,15 @@ export async function enrichVoiceProfileFromFeedback(input: {
   const dislikeSection = input.dislikes.length
     ? `Drafts the founder disliked (from generation):\n${input.dislikes.map((p, i) => `[${i + 1}] ${p}`).join('\n\n')}`
     : ''
+  const highRatedSection = input.highRatedPosts?.length
+    ? `Posts the founder loved (rated 7–10/10):\n${input.highRatedPosts.map((p, i) => `[${i + 1}] ${p}`).join('\n\n')}`
+    : ''
+  const lowRatedSection = input.lowRatedApprovedPosts?.length
+    ? `Posts the founder approved but felt lukewarm about (rated 1–4/10):\n${input.lowRatedApprovedPosts.map((p, i) => `[${i + 1}] ${p}`).join('\n\n')}`
+    : ''
+  const ratedDislikesSection = input.ratedDislikes?.length
+    ? `Rejected drafts with founder's rating (1=way off, 10=almost there):\n${input.ratedDislikes.map((d, i) => `[${i + 1}] Rating ${d.rating}/10: ${d.text}`).join('\n\n')}`
+    : ''
   const priorSection = input.currentLearnings
     ? `Prior learnings (refine, don't overwrite wholesale):\n${input.currentLearnings}`
     : ''
@@ -502,13 +539,19 @@ export async function enrichVoiceProfileFromFeedback(input: {
     model: groq(MODEL),
     system: `You are analyzing a founder's content feedback to extract what works and what to avoid. Be specific and concrete. Output valid JSON only — no markdown, no code fences, no commentary.`,
     prompt: `Analyze this founder's content signals and output a JSON object with exactly these three keys:
-- "insights": array of up to 5 specific strings about what structural/tonal patterns make their good posts work
-- "avoid": array of up to 5 specific strings about what makes their bad/disliked posts miss
+- "insights": array of up to 5 specific strings about what structural/tonal patterns make their high-rated/approved posts work
+- "avoid": array of up to 5 specific strings about what makes their low-rated/disliked posts miss (be specific about patterns)
 - "examples_of_what_works": array of up to 5 specific strings about patterns worth repeating
+
+${highRatedSection}
 
 ${goodSection}
 
+${lowRatedSection}
+
 ${badSection}
+
+${ratedDislikesSection}
 
 ${dislikeSection}
 
@@ -528,6 +571,416 @@ Return only the JSON object. Example format: {"insights":["..."],"avoid":["..."]
   } catch {
     return { insights: [], avoid: [], examples_of_what_works: [] }
   }
+}
+
+// ─── V1 Agent Pipeline ────────────────────────────────────────────────────────
+
+function safeParseJSON<T>(text: string, fallback: T): T {
+  try {
+    const cleaned = text.trim().replace(/^```(?:json)?\n?/, '').replace(/\n?```$/, '')
+    return JSON.parse(cleaned) as T
+  } catch {
+    return fallback
+  }
+}
+
+/** Layer 1: Extract narrative structure from a raw founder thought. */
+export async function extractStory(rawThought: string): Promise<StoryExtraction> {
+  const fallback: StoryExtraction = { moment: null, problem: null, emotion: null, realization: null, lesson: null }
+  try {
+    const { text } = await generateText({
+      model: groq(MODEL),
+      system: 'You are extracting the narrative structure from a raw founder thought. Return valid JSON only — no markdown, no commentary.',
+      prompt: `Extract the narrative structure from this founder thought. Return a JSON object with exactly these keys: "moment" (the specific situation or event), "problem" (what was hard or broken), "emotion" (how they felt), "realization" (the insight or turn), "lesson" (what they learned). Use null for any key you cannot extract.\n\nThought: ${rawThought}`,
+    })
+    const parsed = safeParseJSON<Partial<StoryExtraction>>(text, {})
+    return {
+      moment: parsed.moment ?? null,
+      problem: parsed.problem ?? null,
+      emotion: parsed.emotion ?? null,
+      realization: parsed.realization ?? null,
+      lesson: parsed.lesson ?? null,
+    }
+  } catch {
+    return fallback
+  }
+}
+
+/** Layer 1: Extract beliefs and anti-beliefs surfaced in a raw thought. */
+export async function extractBeliefs(
+  rawThought: string,
+  existingBeliefs: string[] = []
+): Promise<BeliefExtraction> {
+  const fallback: BeliefExtraction = { beliefs: [], anti_beliefs: [] }
+  try {
+    const { text } = await generateText({
+      model: groq(MODEL),
+      system: 'You are extracting a founder\'s belief system from their writing. Return valid JSON only.',
+      prompt: `Extract any explicit or implied beliefs or anti-beliefs from this thought. A belief is something the founder clearly stands behind (e.g. "shipped beats perfect"). An anti-belief is something they push back against.\n\nExisting beliefs to avoid duplicating: ${existingBeliefs.join(', ') || 'none'}\n\nThought: ${rawThought}\n\nReturn JSON: {"beliefs": [...], "anti_beliefs": [...]}. Return empty arrays if nothing clear.`,
+    })
+    const parsed = safeParseJSON<Partial<BeliefExtraction>>(text, {})
+    return {
+      beliefs: Array.isArray(parsed.beliefs) ? parsed.beliefs.slice(0, 5) : [],
+      anti_beliefs: Array.isArray(parsed.anti_beliefs) ? parsed.anti_beliefs.slice(0, 5) : [],
+    }
+  } catch {
+    return fallback
+  }
+}
+
+/** Layer 1: Extract primary and secondary emotion from a raw thought. */
+export async function extractEmotion(rawThought: string): Promise<EmotionExtraction> {
+  const fallback: EmotionExtraction = { primary_emotion: 'neutral', secondary_emotion: null, intensity: 5 }
+  try {
+    const { text } = await generateText({
+      model: groq(MODEL),
+      system: 'You are identifying the emotional core of a founder\'s thought. Return valid JSON only.',
+      prompt: `Identify the primary and secondary emotions in this thought. Intensity is 1 (barely there) to 10 (overwhelming).\n\nThought: ${rawThought}\n\nReturn JSON: {"primary_emotion": "...", "secondary_emotion": "..." or null, "intensity": 1-10}`,
+    })
+    const parsed = safeParseJSON<Partial<EmotionExtraction>>(text, {})
+    return {
+      primary_emotion: typeof parsed.primary_emotion === 'string' ? parsed.primary_emotion : 'neutral',
+      secondary_emotion: typeof parsed.secondary_emotion === 'string' ? parsed.secondary_emotion : null,
+      intensity: typeof parsed.intensity === 'number' ? Math.min(10, Math.max(1, parsed.intensity)) : 5,
+    }
+  } catch {
+    return fallback
+  }
+}
+
+/** Layer 1: Extract internal and external tension from a raw thought. */
+export async function extractTension(rawThought: string): Promise<TensionExtraction> {
+  const fallback: TensionExtraction = { external_conflict: null, internal_conflict: null }
+  try {
+    const { text } = await generateText({
+      model: groq(MODEL),
+      system: 'You are identifying tension and conflict in a founder\'s thought. Return valid JSON only.',
+      prompt: `Identify the external conflict (with the world, market, people) and internal conflict (doubt, fear, competing values) in this thought. Use null if not present.\n\nThought: ${rawThought}\n\nReturn JSON: {"external_conflict": "..." or null, "internal_conflict": "..." or null}`,
+    })
+    const parsed = safeParseJSON<Partial<TensionExtraction>>(text, {})
+    return {
+      external_conflict: typeof parsed.external_conflict === 'string' ? parsed.external_conflict : null,
+      internal_conflict: typeof parsed.internal_conflict === 'string' ? parsed.internal_conflict : null,
+    }
+  } catch {
+    return fallback
+  }
+}
+
+/** Layer 2: Update voice metrics based on the raw thought and extraction context. */
+export async function runVoiceAgent(
+  rawThought: string,
+  context: PreGenerationContext,
+  currentMetrics: Partial<VoiceMetrics> | null
+): Promise<Partial<VoiceMetrics>> {
+  try {
+    const { text } = await generateText({
+      model: groq(MODEL),
+      system: 'You are analyzing a founder\'s writing to update their voice profile metrics. Return valid JSON only.',
+      prompt: `Based on this thought and its extracted context, update the voice metrics. Only return metrics you are confident about.
+
+Raw thought: ${rawThought}
+Story: ${JSON.stringify(context.story)}
+Emotions: ${JSON.stringify(context.emotions)}
+Tension: ${JSON.stringify(context.themes)}
+Current metrics: ${JSON.stringify(currentMetrics ?? {})}
+
+Return JSON with any subset of these keys (omit keys you're unsure about):
+- "vulnerability_score": 1-10 (how openly does this founder share doubt/fear/failure?)
+- "contrarian_score": 1-10 (how often do they push against conventional wisdom?)
+- "specificity_score": 1-10 (how specific and concrete vs vague and general?)
+- "opening_style": one of "outcome-first" | "moment-first" | "question" | "tension-first" | "number-first"
+- "lesson_style": one of "explicit" | "implicit" | "question"
+- "storytelling_pref": one of "short-arc" | "long-arc" | "no-arc"`,
+    })
+    return safeParseJSON<Partial<VoiceMetrics>>(text, {})
+  } catch {
+    return {}
+  }
+}
+
+/** Layer 2: Generate up to 2 emotional/tension clarification questions. */
+export async function generateClarificationQuestions(
+  rawThought: string,
+  story: StoryExtraction,
+  emotions: EmotionExtraction,
+  tension: TensionExtraction
+): Promise<string[]> {
+  try {
+    const { text } = await generateText({
+      model: groq(MODEL),
+      system: `You are a sharp LinkedIn ghostwriter. Your job is to surface the emotional core of a founder's idea before writing it.
+
+Rules for your questions:
+- Maximum 2 questions
+- Ask about emotions, fear, doubt, internal conflict, or a specific vivid moment
+- NEVER ask factual questions ("What industry are you in?", "How long did this take?")
+- NEVER ask "why does this matter to you" — too vague
+- Each question must be under 20 words
+- If the raw thought already has enough emotional and specific detail, return an empty array
+- Output JSON only: {"questions": ["...", "..."]} or {"questions": []}`,
+      prompt: `Raw thought: ${rawThought}
+
+Extracted context:
+- Story: ${JSON.stringify(story)}
+- Primary emotion: ${emotions.primary_emotion} (intensity ${emotions.intensity}/10)
+- Tension: ${JSON.stringify(tension)}
+
+What 1-2 questions would surface the sharpest emotional detail or tension for a LinkedIn post? Return empty if the thought is already specific enough.`,
+    })
+    const parsed = safeParseJSON<{ questions?: string[] }>(text, { questions: [] })
+    return Array.isArray(parsed.questions) ? parsed.questions.slice(0, 2) : []
+  } catch {
+    return []
+  }
+}
+
+/** Layer 2: Generate 3 post variations using the full memory context. */
+export async function generatePostVariationsWithMemory(input: {
+  rawThought: string
+  angle: string
+  /** When angle is "other", pass the founder's custom angle description here. */
+  angleOverride?: string
+  followupAnswers?: string[]
+  feedback?: string
+  previous?: string[]
+  profile: GeneratedVoiceProfile | null
+  feedbackLearnings?: FeedbackLearnings | null
+  examplePosts?: string[]
+  founderMemory?: FounderMemory | null
+  preGenContext?: PreGenerationContext | null
+}): Promise<string[]> {
+  const detail = input.followupAnswers?.filter(Boolean).length
+    ? `\nKey context from founder: ${input.followupAnswers.filter(Boolean).join(' | ')}`
+    : ''
+
+  const revision =
+    input.feedback?.trim()
+      ? `\n\nFounder wants these changes: ${input.feedback.trim()}${
+          input.previous?.length
+            ? `\n\nEarlier drafts (improve on these, do not repeat them):\n${input.previous.map((p, i) => `Draft ${i + 1}:\n${p}`).join('\n\n')}`
+            : ''
+        }\nApply the requested changes to all 3 new drafts.`
+      : ''
+
+  const prompt = `Write 3 distinctly different LinkedIn posts about this idea. Each must use a completely different hook — different first word, different structure, different angle — so the founder can choose the one that sounds most like them.
+
+Angle: ${input.angleOverride ?? angleInstruction(input.angle)}
+Their idea: ${input.rawThought}${detail}${revision}
+
+Requirements for the 3 drafts:
+- Draft 1: open with the outcome or the end state — drop the reader into the result first
+- Draft 2: open with the specific moment or decision — the before/after, the turn
+- Draft 3: open with the tension or the counterintuitive truth — the thing that makes people stop scrolling
+
+None of the three posts should open with the same first word or use the same sentence structure in the hook.
+
+Separate the 3 posts with a line containing only: <<<POST>>>
+Output only the 3 posts and the separators. No numbering, no labels, no commentary.`
+
+  const { text } = await generateText({
+    model: groq(MODEL),
+    system: buildVoiceSystemPromptV2(input.profile, input.feedbackLearnings, input.examplePosts, input.founderMemory, input.preGenContext),
+    prompt,
+  })
+
+  const parts = text
+    .split(/<<<\s*POST\s*>>>/i)
+    .map((p) => normalizePostFormatting(p))
+    .filter(Boolean)
+
+  const variations = parts.length >= 2 ? parts : [normalizePostFormatting(text)]
+  return variations.slice(0, 3)
+}
+
+/** Post-generation: measure what % of specific details from the raw thought survived into the draft. */
+export async function measureSpecificity(rawThought: string, generatedPost: string): Promise<number> {
+  try {
+    const { text } = await generateText({
+      model: groq(MODEL),
+      system: 'You are measuring how much of the founder\'s specific detail survived from raw thought to final post. Return only an integer 0-100.',
+      prompt: `Raw thought: ${rawThought}\n\nGenerated post:\n${generatedPost}\n\nOn a scale of 0-100, what percentage of the specific details (numbers, names, concrete moments, exact situations) from the raw thought appear in the generated post? Return only the integer.`,
+    })
+    const score = parseInt(text.trim(), 10)
+    return isNaN(score) ? 70 : Math.min(100, Math.max(0, score))
+  } catch {
+    return 70
+  }
+}
+
+/** Post-generation: remove AI fluff patterns from a draft, return clean version. */
+export async function detectAIFluff(postContent: string): Promise<{ clean: string; removed: string[] }> {
+  try {
+    const { text } = await generateText({
+      model: groq(MODEL),
+      system: `You are cleaning AI-generated fluff from a LinkedIn post. Return valid JSON only.
+
+Fluff patterns to remove or rewrite:
+- Generic lessons that could apply to anyone ("The lesson here is...", "This taught me that...")
+- Motivational filler ("Keep pushing", "Stay the course", "Trust the process")
+- Corporate opener patterns ("I've been thinking about...", "Excited to share...", "Proud to announce...")
+- Vague emotional statements ("It was a transformative experience", "This changed everything")
+- Hollow call-to-actions ("What do you think?", "Share your thoughts below")
+
+Rules:
+- Preserve all specific facts, numbers, names, and story details
+- Preserve the founder's voice and rhythm
+- Only rewrite if there is a clear fluff pattern — do not over-clean
+- Output JSON: {"clean": "...", "removed": ["..."]}`,
+      prompt: `Clean this post:\n\n${postContent}`,
+    })
+    const parsed = safeParseJSON<{ clean?: string; removed?: string[] }>(text, {})
+    return {
+      clean: typeof parsed.clean === 'string' && parsed.clean.trim() ? normalizePostFormatting(parsed.clean) : postContent,
+      removed: Array.isArray(parsed.removed) ? parsed.removed : [],
+    }
+  } catch {
+    return { clean: postContent, removed: [] }
+  }
+}
+
+/** Score how much a post sounds like the founder (1-10). */
+export async function scoreFounderRecognition(
+  postContent: string,
+  profile: GeneratedVoiceProfile | null,
+  founderMemory?: FounderMemory | null
+): Promise<number> {
+  if (!profile) return 7
+  try {
+    const memoryContext = founderMemory?.beliefs.length
+      ? `\nFounder's beliefs: ${founderMemory.beliefs.slice(0, 3).join(', ')}`
+      : ''
+    const dictContext = founderMemory?.founder_dictionary
+      ? `\nSignature phrases: ${Object.keys(founderMemory.founder_dictionary).slice(0, 5).join(', ')}`
+      : ''
+
+    const { text } = await generateText({
+      model: groq(MODEL),
+      system: 'You are rating how authentically a LinkedIn post matches a specific founder\'s voice. Return only an integer 1-10.',
+      prompt: `Founder profile:
+- Name: ${profile.founder.name}, Role: ${profile.founder.role}
+- Voice: ${profile.voice.style_descriptors?.join(', ') ?? 'not specified'}
+- In their words: "${profile.voice.voice_text ?? ''}"
+- Post length preference: ${profile.voice.post_length}${memoryContext}${dictContext}
+
+Post to rate:
+${postContent}
+
+Rate 1-10 how much this sounds like this specific founder (not just good LinkedIn writing — specifically THEM). Return only the integer.`,
+    })
+    const score = parseInt(text.trim(), 10)
+    return isNaN(score) ? 7 : Math.min(10, Math.max(1, score))
+  } catch {
+    return 7
+  }
+}
+
+/** Extract initial beliefs, themes, and dictionary from sample posts during onboarding. */
+export async function extractMemoryFromSamplePosts(posts: string[]): Promise<{
+  beliefs: string[]
+  anti_beliefs: string[]
+  themes: string[]
+  dictionary: Record<string, number>
+}> {
+  const fallback = { beliefs: [], anti_beliefs: [], themes: [], dictionary: {} }
+  if (!posts.filter(Boolean).length) return fallback
+
+  try {
+    const { text } = await generateText({
+      model: groq(MODEL),
+      system: 'You are analyzing a founder\'s writing samples to build their initial memory profile. Return valid JSON only.',
+      prompt: `Analyze these writing samples from a founder:
+
+${posts.filter(Boolean).map((p, i) => `Post ${i + 1}:\n${p}`).join('\n\n---\n\n')}
+
+Extract:
+1. "beliefs": up to 5 things they clearly stand behind (e.g. "shipped beats perfect", "customers over investors")
+2. "anti_beliefs": up to 5 things they push back against (e.g. "hustle culture is overrated")
+3. "themes": up to 6 recurring topics they write about (e.g. "bootstrapping", "hiring", "product decisions")
+4. "dictionary": their signature phrases with how many times each appears. A signature phrase is a short expression (2-5 words) that feels unique to them — not generic LinkedIn phrases.
+
+Return JSON: {"beliefs": [...], "anti_beliefs": [...], "themes": [...], "dictionary": {"phrase": count, ...}}`,
+    })
+    const parsed = safeParseJSON<{
+      beliefs?: string[]
+      anti_beliefs?: string[]
+      themes?: string[]
+      dictionary?: Record<string, number>
+    }>(text, {})
+    return {
+      beliefs: Array.isArray(parsed.beliefs) ? parsed.beliefs.slice(0, 5) : [],
+      anti_beliefs: Array.isArray(parsed.anti_beliefs) ? parsed.anti_beliefs.slice(0, 5) : [],
+      themes: Array.isArray(parsed.themes) ? parsed.themes.slice(0, 6) : [],
+      dictionary: parsed.dictionary && typeof parsed.dictionary === 'object' ? parsed.dictionary : {},
+    }
+  } catch {
+    return fallback
+  }
+}
+
+/** V2 system prompt: injects founder memory, beliefs, and pre-generation context. */
+export function buildVoiceSystemPromptV2(
+  profile: GeneratedVoiceProfile | null,
+  feedbackLearnings?: FeedbackLearnings | null,
+  examplePosts?: string[],
+  founderMemory?: FounderMemory | null,
+  preGenContext?: PreGenerationContext | null
+): string {
+  const base = buildVoiceSystemPrompt(profile, feedbackLearnings, examplePosts)
+
+  const injections: string[] = []
+
+  if (founderMemory) {
+    if (founderMemory.beliefs.length) {
+      injections.push(`\nThis founder believes: ${founderMemory.beliefs.join('. ')}.`)
+    }
+    if (founderMemory.anti_beliefs.length) {
+      injections.push(`They push back against: ${founderMemory.anti_beliefs.join('. ')}.`)
+    }
+    const topPhrases = Object.entries(founderMemory.founder_dictionary)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([phrase]) => phrase)
+    if (topPhrases.length) {
+      injections.push(`Their signature phrases — use naturally, don't force them: ${topPhrases.join(', ')}.`)
+    }
+    if (founderMemory.recurring_themes.length) {
+      injections.push(`Recurring themes in their content: ${founderMemory.recurring_themes.slice(0, 4).join(', ')}.`)
+    }
+  }
+
+  if (preGenContext) {
+    const { story, emotions, themes } = preGenContext
+    const storyParts: string[] = []
+    if (story.moment) storyParts.push(`moment: ${story.moment}`)
+    if (story.emotion) storyParts.push(`emotion in the moment: ${story.emotion}`)
+    if (story.problem) storyParts.push(`the problem: ${story.problem}`)
+    if (story.realization) storyParts.push(`realization: ${story.realization}`)
+    if (storyParts.length) {
+      injections.push(`\nContext for this specific post — ${storyParts.join(', ')}.`)
+    }
+    if (emotions.primary_emotion && emotions.primary_emotion !== 'neutral') {
+      const intensityNote = emotions.intensity >= 7 ? ' (strong — do not soften it)' : ''
+      injections.push(`The primary emotion is ${emotions.primary_emotion}${intensityNote}.`)
+    }
+    if (themes.length) {
+      injections.push(`Themes present: ${themes.join(', ')}.`)
+    }
+  }
+
+  // Adaptive rules based on metrics
+  const metrics = profile?.metrics
+  if (metrics) {
+    if (metrics.contrarian_score != null && metrics.contrarian_score >= 7) {
+      injections.push('This founder is comfortable with contrarian takes — lean into the tension.')
+    }
+    if (metrics.vulnerability_score != null && metrics.vulnerability_score >= 7) {
+      injections.push('This founder shares emotions openly — do not smooth over the feeling.')
+    }
+  }
+
+  if (!injections.length) return base
+  return base + '\n' + injections.join('\n')
 }
 
 export async function generateReactiveMessage(

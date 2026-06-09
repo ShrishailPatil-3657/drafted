@@ -52,6 +52,7 @@ export type Database = {
           idea: string | null
           reason: string | null
           user_id: string
+          user_rating: number | null
           variation_text: string
         }
         Insert: {
@@ -61,6 +62,7 @@ export type Database = {
           idea?: string | null
           reason?: string | null
           user_id: string
+          user_rating?: number | null
           variation_text: string
         }
         Update: {
@@ -70,6 +72,7 @@ export type Database = {
           idea?: string | null
           reason?: string | null
           user_id?: string
+          user_rating?: number | null
           variation_text?: string
         }
         Relationships: []
@@ -119,6 +122,7 @@ export type Database = {
           capture_id: string | null
           content: string
           created_at: string
+          feedback_text: string | null
           followup_answer: string | null
           followup_question: string | null
           id: string
@@ -136,6 +140,7 @@ export type Database = {
           status: string
           updated_at: string
           user_id: string
+          user_rating: number | null
           variations: Json | null
         }
         Insert: {
@@ -143,6 +148,7 @@ export type Database = {
           capture_id?: string | null
           content?: string
           created_at?: string
+          feedback_text?: string | null
           followup_answer?: string | null
           followup_question?: string | null
           id?: string
@@ -160,6 +166,7 @@ export type Database = {
           status?: string
           updated_at?: string
           user_id: string
+          user_rating?: number | null
           variations?: Json | null
         }
         Update: {
@@ -167,6 +174,7 @@ export type Database = {
           capture_id?: string | null
           content?: string
           created_at?: string
+          feedback_text?: string | null
           followup_answer?: string | null
           followup_question?: string | null
           id?: string
@@ -184,6 +192,7 @@ export type Database = {
           status?: string
           updated_at?: string
           user_id?: string
+          user_rating?: number | null
           variations?: Json | null
         }
         Relationships: [

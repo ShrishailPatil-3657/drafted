@@ -80,7 +80,7 @@ export async function getContentHealthMetrics(): Promise<GrowthMetric[]> {
   monthStart.setHours(0, 0, 0, 0)
   const monthStartIso = monthStart.toISOString()
 
-  const [publishedRes, capturesRes, inReviewRes, ratedRes] = await Promise.all([
+  const [publishedRes, capturesRes, inReviewRes, ratedRes, analyticsRes, publishedCapturesRes] = await Promise.all([
     (await supabase)
       .from('posts')
       .select('id', { count: 'exact', head: true })
@@ -102,6 +102,19 @@ export async function getContentHealthMetrics(): Promise<GrowthMetric[]> {
       .select('quality_signal')
       .eq('user_id', user.id)
       .not('quality_signal', 'is', null),
+    (await supabase)
+      .from('post_analytics')
+      .select('recognition_score')
+      .eq('user_id', user.id)
+      .not('recognition_score', 'is', null)
+      .gte('created_at', monthStartIso),
+    (await supabase)
+      .from('posts')
+      .select('capture_id')
+      .eq('user_id', user.id)
+      .eq('status', 'published')
+      .not('capture_id', 'is', null)
+      .gte('published_at', monthStartIso),
   ])
 
   const published = publishedRes.count ?? 0
@@ -116,11 +129,21 @@ export async function getContentHealthMetrics(): Promise<GrowthMetric[]> {
   const totalRated = ratedPosts.length
   const approvalRate = totalRated > 0 ? Math.round((goodCount / totalRated) * 100) : 0
 
+  const analyticsRows = analyticsRes.data ?? []
+  const avgRecognition = analyticsRows.length > 0
+    ? Math.round((analyticsRows.reduce((s, r) => s + (r.recognition_score ?? 0), 0) / analyticsRows.length) * 10) / 10
+    : 0
+
+  const publishedCaptureIds = new Set((publishedCapturesRes.data ?? []).map((p) => p.capture_id))
+  const thoughtToPublish = totalCaptures > 0
+    ? Math.round((publishedCaptureIds.size / totalCaptures) * 100)
+    : 0
+
   return [
     { key: 'published', label: 'Posts published', value: published, delta: 'this month', trend: 'flat' },
     { key: 'capture_rate', label: 'Capture rate', value: captureRate, suffix: '%', delta: 'of thoughts drafted', trend: 'flat' },
-    { key: 'in_review', label: 'In review', value: inReview, delta: 'waiting on you', trend: 'flat' },
-    { key: 'approval_rate', label: 'Approval rate', value: approvalRate, suffix: '%', delta: `${totalRated} rated`, trend: 'flat' },
+    { key: 'avg_recognition', label: 'Avg recognition', value: avgRecognition, suffix: '/10', delta: `${analyticsRows.length} scored`, trend: 'flat' },
+    { key: 'thought_to_publish', label: 'Thought → publish', value: thoughtToPublish, suffix: '%', delta: `${publishedCaptureIds.size} captures published`, trend: 'flat' },
   ]
 }
 

@@ -40,6 +40,16 @@ function Field({
   )
 }
 
+const FOUNDER_TYPES = [
+  { value: 'indie_hacker', label: 'Indie Hacker' },
+  { value: 'saas', label: 'SaaS Founder' },
+  { value: 'agency', label: 'Agency Founder' },
+  { value: 'dtc', label: 'DTC Brand' },
+  { value: 'solopreneur', label: 'Solopreneur' },
+  { value: 'vc_backed', label: 'VC-backed' },
+  { value: 'developer', label: 'Developer Founder' },
+]
+
 export function Step0BusinessContext({ value, initialName, onChange }: Props) {
   const update = (key: keyof Step0Answers) => (v: string) =>
     onChange({ ...value, [key]: v })
@@ -96,6 +106,30 @@ export function Step0BusinessContext({ value, initialName, onChange }: Props) {
             placeholder="We help B2B founders write LinkedIn posts in their exact voice."
             className="w-full px-4 py-2.5 text-sm border border-zinc-200 rounded-xl bg-white text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:border-zinc-400 transition-colors"
           />
+        </div>
+        <div className="space-y-2">
+          <label className="text-sm font-medium text-zinc-700">
+            Which founder are you? <span className="text-zinc-400">(optional)</span>
+          </label>
+          <div className="flex flex-wrap gap-2">
+            {FOUNDER_TYPES.map((ft) => {
+              const selected = value.founder_type === ft.value
+              return (
+                <button
+                  key={ft.value}
+                  type="button"
+                  onClick={() => update('founder_type')(selected ? '' : ft.value)}
+                  className={`rounded-full border px-3.5 py-1.5 text-sm transition-colors ${
+                    selected
+                      ? 'border-zinc-900 bg-zinc-900 text-white'
+                      : 'border-zinc-200 bg-white text-zinc-700 hover:border-zinc-400'
+                  }`}
+                >
+                  {ft.label}
+                </button>
+              )
+            })}
+          </div>
         </div>
       </div>
     </div>

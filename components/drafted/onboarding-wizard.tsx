@@ -112,9 +112,11 @@ export function OnboardingWizard({ initialName }: Props) {
   }, [completion, isRefining])
 
   useEffect(() => {
-    if (!isRefineLoading && isRefining && refinement) {
-      setActivePost(refinement)
-      setCompletion(refinement)
+    if (!isRefineLoading && isRefining) {
+      if (refinement) {
+        setActivePost(refinement)
+        setCompletion(refinement)
+      }
       setPostBeforeRefinement('')
       setStrikethroughWords([])
       setIsRefining(false)
