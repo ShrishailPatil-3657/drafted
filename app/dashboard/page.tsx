@@ -6,7 +6,6 @@ import { DashboardLive } from "@/components/drafted/dashboard/dashboard-live"
 import { getLinkedInConnection } from "@/lib/linkedin/connection"
 import {
   getContentHealthMetrics,
-  getPublishingCadence,
   getRecentPublishedPosts,
   getVoiceAccuracy,
 } from "@/lib/dashboard/mock-data"
@@ -34,9 +33,6 @@ export default async function Page() {
     voiceAccuracy,
     contentHealthMetrics,
     recentPublishedPosts,
-    cadence7d,
-    cadence30d,
-    cadence90d,
     usage,
   ] = await Promise.all([
     supabase
@@ -49,9 +45,6 @@ export default async function Page() {
     getVoiceAccuracy(),
     getContentHealthMetrics(),
     getRecentPublishedPosts(),
-    getPublishingCadence("7d"),
-    getPublishingCadence("30d"),
-    getPublishingCadence("90d"),
     getMonthlyUsage(supabase, user.id),
   ])
 
@@ -68,7 +61,6 @@ export default async function Page() {
         voiceAccuracy={voiceAccuracy}
         contentHealthMetrics={contentHealthMetrics}
         recentPublishedPosts={recentPublishedPosts}
-        publishingCadence={{ "7d": cadence7d, "30d": cadence30d, "90d": cadence90d }}
         usage={usage}
       />
     </>

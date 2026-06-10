@@ -7,8 +7,10 @@
 import { angleLabel } from "@/lib/create/angles"
 import type {
   GreetingState,
+  ImpressionPoint,
   NextMove,
   Pipeline,
+  TimeRange,
 } from "@/lib/dashboard/mock-data"
 
 export type PostLite = {
@@ -91,6 +93,33 @@ export function deriveNextMove(posts: PostLite[]): NextMove {
       pendingReview: posts.filter((p) => p.status === "review").length,
     },
   }
+}
+
+/** Derive publishing cadence from client-side posts state so the chart updates
+ *  instantly after publish/schedule without a server round-trip. */
+export function deriveCadence(posts: PostLite[], range: TimeRange): ImpressionPoint[] {
+  const days = range === "7d" ? 7 : range === "30d" ? 30 : 90
+  const since = new Date()
+  since.setDate(since.getDate() - days)
+  since.setHours(0, 0, 0, 0)
+
+  const counts: Record<string, number> = {}
+  for (const p of posts) {
+    if (p.status !== "published" || !p.published_at) continue
+    const d = new Date(p.published_at)
+    if (d < since) continue
+    const key = d.toISOString().slice(0, 10)
+    counts[key] = (counts[key] ?? 0) + 1
+  }
+
+  const result: ImpressionPoint[] = []
+  for (let i = 0; i < days; i++) {
+    const d = new Date(since)
+    d.setDate(since.getDate() + i)
+    const key = d.toISOString().slice(0, 10)
+    result.push({ date: key, impressions: counts[key] ?? 0 })
+  }
+  return result
 }
 
 export function derivePipeline(posts: PostLite[], perColumn = 6): Pipeline {

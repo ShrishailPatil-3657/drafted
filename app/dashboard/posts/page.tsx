@@ -17,7 +17,7 @@ export default async function PostsPage({
   } = await supabase.auth.getUser()
   if (!user) redirect("/login")
 
-  const [{ data: posts }, linkedin] = await Promise.all([
+  const [{ data: posts }, linkedin, { data: profile }, { data: voice }] = await Promise.all([
     supabase
       .from("posts")
       .select(
@@ -26,7 +26,20 @@ export default async function PostsPage({
       .eq("user_id", user.id)
       .order("updated_at", { ascending: false }),
     getLinkedInConnection(user.id),
+    supabase.from("profiles").select("full_name, avatar_url").eq("id", user.id).single(),
+    supabase.from("voice_profiles").select("answers").eq("user_id", user.id).maybeSingle(),
   ])
+
+  const answers = voice?.answers as Record<string, Record<string, string>> | null
+  const role = answers?.step0?.role ?? ""
+  const company = answers?.step0?.company ?? ""
+  const headline = [role, company].filter(Boolean).join(" at ") || "Founder"
+
+  const userProfile = {
+    name: linkedin.name ?? profile?.full_name ?? "You",
+    avatarUrl: linkedin.picture ?? profile?.avatar_url ?? null,
+    headline,
+  }
 
   return (
     <div className="mx-auto w-full max-w-5xl px-4 pb-28 pt-8 md:pb-12 lg:px-8">
@@ -39,6 +52,7 @@ export default async function PostsPage({
         posts={posts ?? []}
         linkedinConnected={linkedin.connected && !linkedin.expired}
         initialTab={tab ?? "all"}
+        userProfile={userProfile}
       />
     </div>
   )

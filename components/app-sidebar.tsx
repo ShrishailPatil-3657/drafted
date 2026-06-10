@@ -1,6 +1,9 @@
 "use client"
 
 import * as React from "react"
+import { useEffect, useState } from "react"
+import { useTheme } from "next-themes"
+import Image from "next/image"
 
 import { NavMain } from "@/components/nav-main"
 import { NavSecondary } from "@/components/nav-secondary"
@@ -16,6 +19,7 @@ import {
 } from "@/components/ui/sidebar"
 import {
   FileTextIcon,
+  HomeIcon,
   MicIcon,
   ChartBarIcon,
   CalendarIcon,
@@ -46,7 +50,21 @@ interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
 }
 
 export function AppSidebar({ user, reviewCount = 0, ...props }: AppSidebarProps) {
+  const { resolvedTheme } = useTheme()
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => setMounted(true), [])
+
+  const logoSrc = mounted && resolvedTheme === "dark"
+    ? "/drafted-icon-text-dark.png"
+    : "/drafted-icon-text-light.png"
+
   const navMain = [
+    {
+      title: "Home",
+      url: "/dashboard",
+      icon: <HomeIcon />,
+      exact: true,
+    },
     {
       title: "Posts",
       url: "/dashboard/posts",
@@ -76,10 +94,16 @@ export function AppSidebar({ user, reviewCount = 0, ...props }: AppSidebarProps)
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
-              className="data-[slot=sidebar-menu-button]:p-1.5!"
+              className="data-[slot=sidebar-menu-button]:p-1.5! h-10"
               render={<a href="/dashboard" />}
             >
-              <span className="font-display text-base font-semibold tracking-tight">Drafted OS</span>
+              <Image
+                src={logoSrc}
+                alt="Drafted"
+                width={108}
+                height={28}
+                priority
+              />
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>

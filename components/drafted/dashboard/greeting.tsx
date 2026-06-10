@@ -21,7 +21,11 @@ function buildSubline({ pendingReview, publishesInHours }: GreetingState) {
     )
   }
   if (publishesInHours != null) {
-    parts.push(`your next one goes live in ${publishesInHours} hours`)
+    const timeLabel =
+      publishesInHours > 48
+        ? `${Math.round(publishesInHours / 24)} days`
+        : `${publishesInHours} hours`
+    parts.push(`your next one goes live in ${timeLabel}`)
   }
   const sentence = parts.join(". ").replace(/^(\w)/, (c) => c.toUpperCase())
   return `${sentence}.`

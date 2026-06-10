@@ -1,8 +1,9 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { createClient } from "@/lib/supabase/client"
 import {
+  deriveCadence,
   deriveGreetingState,
   deriveNextMove,
   derivePipeline,
@@ -10,9 +11,7 @@ import {
 } from "@/lib/dashboard/derive"
 import type {
   GrowthMetric,
-  ImpressionPoint,
   RealPost,
-  TimeRange,
   VoiceAccuracy,
 } from "@/lib/dashboard/mock-data"
 import type { MonthlyUsage } from "@/lib/usage"
@@ -38,7 +37,6 @@ type Props = {
   voiceAccuracy: VoiceAccuracy
   contentHealthMetrics: GrowthMetric[]
   recentPublishedPosts: RealPost[]
-  publishingCadence: Record<TimeRange, ImpressionPoint[]>
   usage?: MonthlyUsage
 }
 
@@ -50,7 +48,6 @@ export function DashboardLive({
   voiceAccuracy,
   contentHealthMetrics,
   recentPublishedPosts,
-  publishingCadence,
   usage,
 }: Props) {
   const [posts, setPosts] = useState<PostLite[]>(initialPosts)
@@ -111,6 +108,17 @@ export function DashboardLive({
   const greetingState = deriveGreetingState(posts)
   const nextMove = deriveNextMove(posts)
   const pipeline = derivePipeline(posts)
+
+  // Recompute cadence client-side whenever posts change so the chart updates
+  // immediately after publish/schedule without a full server navigation.
+  const liveCadence = useMemo(
+    () => ({
+      "7d": deriveCadence(posts, "7d"),
+      "30d": deriveCadence(posts, "30d"),
+      "90d": deriveCadence(posts, "90d"),
+    }),
+    [posts],
+  )
   const latestReview = posts.find((p) => p.status === "review")
   const reviewPeek = {
     count: greetingState.pendingReview,
@@ -137,7 +145,7 @@ export function DashboardLive({
         </div>
 
         <div className="mt-8">
-          <ImpressionsChart seriesByRange={publishingCadence} />
+          <ImpressionsChart seriesByRange={liveCadence} />
         </div>
 
         <div className="mt-9">

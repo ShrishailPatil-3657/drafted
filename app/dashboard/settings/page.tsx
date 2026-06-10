@@ -1,7 +1,8 @@
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import { getSubscriptionStatus, createPortalSession, createCheckoutSession } from '@/actions/stripe'
-import { PLANS, FREE_POST_LIMIT } from '@/lib/payments/client'
+import { createPortalSession, createCheckoutSession } from '@/actions/stripe'
+import { PLANS } from '@/lib/payments/client'
+import { getMonthlyUsage } from '@/lib/usage'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
@@ -31,7 +32,7 @@ export default async function SettingsPage() {
     .maybeSingle()
   const postFooter = voiceData?.post_footer ?? ''
 
-  const subscription = await getSubscriptionStatus()
+  const usage = await getMonthlyUsage(supabase, user.id)
   const plan = PLANS.starter
 
   const statusLabel: Record<string, string> = {
@@ -52,9 +53,11 @@ export default async function SettingsPage() {
     incomplete: 'bg-muted text-muted-foreground',
   }
 
-  const status = subscription?.status ?? 'free'
-  const isPaid = subscription?.isPaid ?? false
-  const postsGenerated = subscription?.postsGenerated ?? 0
+  const isPaid = usage.isPaid
+  const ideasUsed = usage.ideasUsed
+  const ideasLimit = usage.ideasLimit
+  const ideasLeft = Math.max(0, ideasLimit - ideasUsed)
+  const status = isPaid ? 'active' : 'free'
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-12 space-y-10">
@@ -115,52 +118,74 @@ export default async function SettingsPage() {
       {/* Subscription */}
       <section className="space-y-4">
         <h2 className="text-sm font-medium text-muted-foreground uppercase tracking-widest">Subscription</h2>
-        <div className="rounded-xl border border-border bg-card p-5 space-y-5">
-          <div className="flex items-center justify-between">
+        <div className="rounded-xl border border-border bg-card divide-y divide-border">
+
+          {/* Plan + status row */}
+          <div className="px-5 py-4 flex items-center justify-between gap-4">
             <div>
               <p className="text-sm font-medium text-foreground">
-                {isPaid ? plan.name : 'Free'}
+                {isPaid ? plan.name : 'Free plan'}
               </p>
               <p className="text-xs text-muted-foreground mt-0.5">
-                {postsGenerated} post{postsGenerated !== 1 ? 's' : ''} generated
-                {!isPaid ? ` · ${Math.max(0, FREE_POST_LIMIT - postsGenerated)} free remaining` : ''}
+                {isPaid ? 'Unlimited ideas per month' : `${ideasLeft} of ${ideasLimit} ideas left this month`}
               </p>
             </div>
-            <Badge className={`text-xs font-medium border-0 ${statusColor[status]}`}>
+            <Badge className={`text-xs font-medium border-0 shrink-0 ${statusColor[status]}`}>
               {statusLabel[status]}
             </Badge>
           </div>
 
-          {isPaid ? (
-            <>
+          {/* Usage meter — only shown on free plan */}
+          {!isPaid && (
+            <div className="px-5 py-4 space-y-2">
+              <div className="flex items-center justify-between text-xs text-muted-foreground">
+                <span>{ideasLeft} ideas remaining</span>
+                <span>{ideasUsed} / {ideasLimit}</span>
+              </div>
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                <div
+                  className="h-full rounded-full bg-foreground transition-all"
+                  style={{ width: `${Math.min(100, (ideasUsed / ideasLimit) * 100)}%` }}
+                />
+              </div>
+              <p className="text-[11px] text-muted-foreground/50">Resets {usage.resetsOn}</p>
+            </div>
+          )}
+
+          {/* Features list — paid only */}
+          {isPaid && (
+            <div className="px-5 py-4">
               <ul className="space-y-1.5">
                 {plan.features.map((f) => (
                   <li key={f} className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <CheckIcon className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                    <CheckIcon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                     {f}
                   </li>
                 ))}
               </ul>
+            </div>
+          )}
+
+          {/* CTA */}
+          <div className="px-5 py-4">
+            {isPaid ? (
               <form action={async () => { 'use server'; await createPortalSession() }}>
-                <Button
-                  type="submit"
-                  variant="outline"
-                  className="w-full"
-                >
+                <Button type="submit" variant="outline" className="w-full">
                   Manage subscription
                 </Button>
               </form>
-            </>
-          ) : (
-            <form action={async () => { 'use server'; await createCheckoutSession() }}>
-              <Button
-                type="submit"
-                className="w-full bg-foreground text-background hover:bg-foreground/90 font-medium"
-              >
-                Upgrade — ${plan.price}/month
-              </Button>
-            </form>
-          )}
+            ) : (
+              <form action={async () => { 'use server'; await createCheckoutSession() }}>
+                <Button
+                  type="submit"
+                  className="w-full bg-foreground text-background hover:bg-foreground/90 font-medium"
+                >
+                  Upgrade to {plan.name}
+                </Button>
+              </form>
+            )}
+          </div>
+
         </div>
       </section>
     </div>

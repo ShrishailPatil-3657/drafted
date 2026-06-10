@@ -31,14 +31,22 @@ const TABS = [
 
 type TabKey = (typeof TABS)[number]["key"]
 
+type UserProfile = {
+  name: string
+  avatarUrl: string | null
+  headline: string
+}
+
 export function PostsLibrary({
   posts,
   linkedinConnected,
   initialTab = "all",
+  userProfile,
 }: {
   posts: PostRow[]
   linkedinConnected: boolean
   initialTab?: string
+  userProfile?: UserProfile
 }) {
   const safeInitialTab = (TABS.find((t) => t.key === initialTab)?.key ?? "all") as TabKey
   const [list, setList] = useState<PostRow[]>(posts)
@@ -133,6 +141,7 @@ export function PostsLibrary({
             <PostSlidePanel
               post={selectedPost}
               linkedinConnected={linkedinConnected}
+              userProfile={userProfile}
               onClose={() => setSelectedId(null)}
               onPatch={(fields) => patch(selectedPost.id, fields)}
               onRemove={() => remove(selectedPost.id)}

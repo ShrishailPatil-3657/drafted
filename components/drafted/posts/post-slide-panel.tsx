@@ -28,6 +28,8 @@ import {
 import { angleLabel } from "@/lib/create/angles"
 import { useVoiceCapture } from "@/components/drafted/create/use-voice-capture"
 import { SchedulePicker } from "@/components/drafted/create/schedule-picker"
+import { PostSuccessScreen, type SuccessState } from "@/components/drafted/posts/post-success-screen"
+import { LinkedInPreview } from "@/components/drafted/create/linkedin-preview"
 
 type PostRow = {
   id: string
@@ -66,15 +68,23 @@ const HOOK_STYLES = [
   { key: "howto", label: "How-to", instruction: "Rewrite the opening hook as a direct, actionable line — what you do, not what happened." },
 ] as const
 
+type UserProfile = {
+  name: string
+  avatarUrl: string | null
+  headline: string
+}
+
 export function PostSlidePanel({
   post,
   linkedinConnected,
+  userProfile,
   onClose,
   onPatch,
   onRemove,
 }: {
   post: PostRow
   linkedinConnected: boolean
+  userProfile?: UserProfile
   onClose: () => void
   onPatch: (fields: Partial<PostRow>) => void
   onRemove: () => void
@@ -96,6 +106,7 @@ export function PostSlidePanel({
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  const [successState, setSuccessState] = useState<SuccessState | null>(null)
 
   const voice = useVoiceCapture((transcript) => {
     if (mode === "sharpening" && sharpenTab === "direct") {
@@ -129,6 +140,7 @@ export function PostSlidePanel({
     setRejectReason(undefined)
     setRejectOtherText("")
     setRejectRating(null)
+    setSuccessState(null)
   }, [post.id, post.content])
 
   async function run<T>(key: string, fn: () => Promise<T>) {
@@ -223,6 +235,7 @@ export function PostSlidePanel({
         setMode("idle")
         setPendingRating(null)
         setPendingFeedbackText("")
+        setSuccessState({ type: "scheduled", scheduledFor: iso })
       } else setError(res.error)
     })
   }
@@ -239,6 +252,7 @@ export function PostSlidePanel({
         onPatch({ status: "published", published_at: new Date().toISOString() })
         setPendingRating(null)
         setPendingFeedbackText("")
+        setSuccessState({ type: "published", urn: post.linkedin_post_urn })
       } else setError(res.error)
     })
   }
@@ -291,6 +305,21 @@ export function PostSlidePanel({
   const scoreRaw = Math.min(10, Math.max(1, Math.round(wordCount / 15)))
   const scoreColor = scoreRaw >= 7 ? "bg-green-500" : scoreRaw >= 5 ? "bg-amber-500" : "bg-red-500"
   const scoreText = scoreRaw >= 7 ? "text-green-500" : scoreRaw >= 5 ? "text-amber-500" : "text-red-500"
+
+  if (successState) {
+    return (
+      <div className="flex h-full flex-col overflow-hidden">
+        <PostSuccessScreen
+          state={successState}
+          postContent={content}
+          onClose={() => {
+            setSuccessState(null)
+            onClose()
+          }}
+        />
+      </div>
+    )
+  }
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
@@ -530,20 +559,13 @@ export function PostSlidePanel({
 
         {/* LinkedIn preview */}
         {showPreview && (
-          <div className="mt-3 rounded-xl border border-border bg-card/40 p-4">
-            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">LinkedIn preview</p>
-            <div className="rounded-xl border border-border/60 bg-background p-4">
-              <div className="mb-3 flex items-center gap-2.5">
-                <div className="size-10 rounded-full bg-muted" />
-                <div>
-                  <p className="text-sm font-semibold leading-tight">Your Name</p>
-                  <p className="text-[11px] text-muted-foreground">Founder · 1st</p>
-                </div>
-              </div>
-              <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground/90">
-                {content || <span className="text-muted-foreground/40">Your post will appear here…</span>}
-              </p>
-            </div>
+          <div className="mt-3">
+            <LinkedInPreview
+              content={content}
+              name={userProfile?.name ?? "You"}
+              headline={userProfile?.headline ?? "Founder"}
+              avatarUrl={userProfile?.avatarUrl}
+            />
           </div>
         )}
 
@@ -615,6 +637,7 @@ export function PostSlidePanel({
         {mode === "scheduling" && (
           <div className="mt-3">
             <SchedulePicker
+              initial={post.scheduled_for ? new Date(post.scheduled_for) : undefined}
               onConfirm={(iso) => approveAndSchedule(iso)}
               onCancel={() => setMode("idle")}
               busy={busy === "schedule"}
