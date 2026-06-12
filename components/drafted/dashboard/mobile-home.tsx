@@ -44,7 +44,7 @@ export function MobileHome({
 
   const recording = voice.status === "recording"
   const transcribing = voice.status === "transcribing"
-  const ideasLeft = usage && !usage.isPaid ? Math.max(0, usage.ideasLimit - usage.ideasUsed) : null
+  const ideasLeft = usage && !usage.hasAccess ? Math.max(0, usage.ideasLimit - usage.ideasUsed) : null
   const isBlocked = ideasLeft !== null && ideasLeft === 0
 
   async function submit() {

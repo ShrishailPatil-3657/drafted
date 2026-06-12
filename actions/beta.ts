@@ -17,6 +17,19 @@ const BETA_END_DATE = process.env.BETA_END_DATE ?? ""
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "https://draftedos.com"
 const FOUNDER_EMAIL = process.env.FOUNDER_EMAIL ?? "lordsvp001@gmail.com"
 
+/**
+ * Server Actions are reachable as POST endpoints regardless of which page calls
+ * them, so admin reads must gate themselves — the page-level guard is not
+ * enough. Returns true only for the configured admin user.
+ */
+async function isAdmin(): Promise<boolean> {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  return !!user && !!ADMIN_USER_ID && user.id === ADMIN_USER_ID
+}
+
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString("en-US", {
     month: "long",
@@ -68,7 +81,8 @@ export async function createBetaInvite(
 
 export async function validateAndUseBetaToken(
   token: string,
-  userId: string
+  userId: string,
+  email?: string
 ): Promise<boolean> {
   const admin = createAdminClient()
   const { data: invite } = await admin
@@ -79,9 +93,16 @@ export async function validateAndUseBetaToken(
 
   if (!invite || invite.used_at) return false
 
+  // Record who redeemed the invite. Generic admin-created links carry no email
+  // until this point, so capture the redeemer's address here.
+  const inviteUpdate: { used_at: string; email?: string } = {
+    used_at: new Date().toISOString(),
+  }
+  if (email) inviteUpdate.email = email
+
   await admin
     .from("beta_invites")
-    .update({ used_at: new Date().toISOString() })
+    .update(inviteUpdate)
     .eq("id", invite.id)
 
   await admin
@@ -303,6 +324,7 @@ export type BetaTester = {
 }
 
 export async function getBetaTesters(): Promise<BetaTester[]> {
+  if (!(await isAdmin())) return []
   const admin = createAdminClient()
 
   const { data: betaSubs } = await admin
@@ -386,6 +408,7 @@ export type BetaFeedbackItem = {
 }
 
 export async function getBetaFeedback(): Promise<BetaFeedbackItem[]> {
+  if (!(await isAdmin())) return []
   const admin = createAdminClient()
   const { data: rows } = await admin
     .from("beta_feedback")
@@ -428,6 +451,7 @@ export type BetaActivityEvent = {
 }
 
 export async function getBetaActivityFeed(): Promise<BetaActivityEvent[]> {
+  if (!(await isAdmin())) return []
   const admin = createAdminClient()
   const { data: events } = await admin
     .from("beta_events")

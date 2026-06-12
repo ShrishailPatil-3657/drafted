@@ -23,6 +23,8 @@ export type PostLite = {
   published_at: string | null
   created_at: string
   linkedin_post_urn: string | null
+  quality_signal: string | null
+  capture_id: string | null
 }
 
 const MS_PER_HOUR = 1000 * 60 * 60

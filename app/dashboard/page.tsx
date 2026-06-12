@@ -1,6 +1,7 @@
 import { Suspense } from "react"
 import { redirect } from "next/navigation"
 import { createClient } from "@/lib/supabase/server"
+import { getCurrentUser, getProfile } from "@/lib/auth/current-user"
 import { LinkedInNotice } from "@/components/drafted/dashboard/linkedin-notice"
 import { DashboardLive } from "@/components/drafted/dashboard/dashboard-live"
 import { getLinkedInConnection } from "@/lib/linkedin/connection"
@@ -14,39 +15,27 @@ import type { PostLite } from "@/lib/dashboard/derive"
 
 export default async function Page() {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getCurrentUser()
   if (!user) redirect("/login")
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("full_name")
-    .eq("id", user.id)
-    .single()
-
+  const profile = await getProfile()
   const name = profile?.full_name?.split(" ")[0] ?? user.email?.split("@")[0] ?? "there"
 
-  const [
-    posts,
-    linkedinConnection,
-    voiceAccuracy,
-    contentHealthMetrics,
-    recentPublishedPosts,
-    usage,
-  ] = await Promise.all([
+  const [posts, linkedinConnection, usage] = await Promise.all([
     supabase
       .from("posts")
-      .select("id, content, source_idea, angle, status, scheduled_for, published_at, created_at, linkedin_post_urn")
+      .select("id, content, source_idea, angle, status, scheduled_for, published_at, created_at, linkedin_post_urn, quality_signal, capture_id")
       .eq("user_id", user.id)
       .order("created_at", { ascending: false })
       .then((r) => (r.data ?? []) as PostLite[]),
     getLinkedInConnection(user.id),
-    getVoiceAccuracy(),
-    getContentHealthMetrics(),
-    getRecentPublishedPosts(),
     getMonthlyUsage(supabase, user.id),
   ])
+
+  // Derived from the single posts fetch above (no extra queries).
+  const voiceAccuracy = getVoiceAccuracy(posts)
+  const recentPublishedPosts = getRecentPublishedPosts(posts)
+  const contentHealthMetrics = await getContentHealthMetrics(supabase, user.id, posts)
 
   return (
     <>

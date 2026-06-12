@@ -60,7 +60,7 @@ export function DashboardLive({
   const refetch = useCallback(async () => {
     const { data } = await supabaseRef.current
       .from("posts")
-      .select("id, content, source_idea, angle, status, scheduled_for, published_at, created_at, linkedin_post_urn")
+      .select("id, content, source_idea, angle, status, scheduled_for, published_at, created_at, linkedin_post_urn, quality_signal, capture_id")
       .eq("user_id", userId)
       .order("created_at", { ascending: false })
     if (data) setPosts(data as PostLite[])
