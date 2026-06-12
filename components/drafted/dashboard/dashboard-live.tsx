@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useRouter } from "next/navigation"
 import { createClient } from "@/lib/supabase/client"
 import {
   deriveCadence,
@@ -16,6 +17,7 @@ import type {
 } from "@/lib/dashboard/mock-data"
 import type { MonthlyUsage } from "@/lib/usage"
 import { CaptureBar } from "@/components/drafted/dashboard/capture-bar"
+import { IdeaGenerator } from "@/components/drafted/create/idea-generator"
 import { MobileHome } from "@/components/drafted/dashboard/mobile-home"
 import { Greeting } from "@/components/drafted/dashboard/greeting"
 import { VoiceRing } from "@/components/drafted/dashboard/voice-ring"
@@ -58,7 +60,7 @@ export function DashboardLive({
   const refetch = useCallback(async () => {
     const { data } = await supabaseRef.current
       .from("posts")
-      .select("id, content, source_idea, angle, status, scheduled_for, published_at, created_at")
+      .select("id, content, source_idea, angle, status, scheduled_for, published_at, created_at, linkedin_post_urn")
       .eq("user_id", userId)
       .order("created_at", { ascending: false })
     if (data) setPosts(data as PostLite[])
@@ -105,6 +107,7 @@ export function DashboardLive({
     }
   }, [])
 
+  const router = useRouter()
   const greetingState = deriveGreetingState(posts)
   const nextMove = deriveNextMove(posts)
   const pipeline = derivePipeline(posts)
@@ -119,6 +122,21 @@ export function DashboardLive({
     }),
     [posts],
   )
+
+  // Patch the "posts published this month" metric from live posts state so the
+  // content health card updates immediately when a post is published.
+  const liveContentHealth = useMemo(() => {
+    const monthStart = new Date()
+    monthStart.setDate(1)
+    monthStart.setHours(0, 0, 0, 0)
+    const publishedThisMonth = posts.filter(
+      (p) => p.status === "published" && p.published_at && new Date(p.published_at) >= monthStart
+    ).length
+    return contentHealthMetrics.map((m) =>
+      m.key === "published" ? { ...m, value: publishedThisMonth } : m
+    )
+  }, [posts, contentHealthMetrics])
+
   const latestReview = posts.find((p) => p.status === "review")
   const reviewPeek = {
     count: greetingState.pendingReview,
@@ -137,11 +155,20 @@ export function DashboardLive({
 
         <div className="mt-6">
           <CaptureBar onCapture={startPolling} usage={usage} />
+          <div className="mt-3">
+            <IdeaGenerator
+              onSelectIdea={(title, angle) => {
+                router.push(
+                  `/dashboard/create?idea=${encodeURIComponent(title)}&angle=${encodeURIComponent(angle)}`
+                )
+              }}
+            />
+          </div>
         </div>
 
         <div className="mt-6 grid grid-cols-1 gap-4 @[820px]/main:grid-cols-[1.35fr_1fr]">
           <NextMove data={nextMove} />
-          <GrowthGlance metrics={contentHealthMetrics} />
+          <GrowthGlance metrics={liveContentHealth} />
         </div>
 
         <div className="mt-8">

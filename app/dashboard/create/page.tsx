@@ -5,12 +5,18 @@ import { CreatePostFlow } from "@/components/drafted/create/create-post-flow"
 import { getMonthlyUsage } from "@/lib/usage"
 import type { GeneratedVoiceProfile } from "@/types/voice"
 
-export default async function CreatePostPage() {
+export default async function CreatePostPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ idea?: string; angle?: string }>
+}) {
   const supabase = await createClient()
   const {
     data: { user },
   } = await supabase.auth.getUser()
   if (!user) redirect("/login")
+
+  const { idea: initialIdea, angle: initialAngle } = await searchParams
 
   const [{ data: profile }, { data: voice }, connection, usage] = await Promise.all([
     supabase.from("profiles").select("full_name, avatar_url").eq("id", user.id).single(),
@@ -38,6 +44,8 @@ export default async function CreatePostPage() {
       linkedinConnected={connection.connected}
       hasVoiceProfile={Boolean(vp)}
       usage={usage}
+      initialIdea={initialIdea}
+      initialAngle={initialAngle}
     />
   )
 }

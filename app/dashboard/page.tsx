@@ -37,7 +37,7 @@ export default async function Page() {
   ] = await Promise.all([
     supabase
       .from("posts")
-      .select("id, content, source_idea, angle, status, scheduled_for, published_at, created_at")
+      .select("id, content, source_idea, angle, status, scheduled_for, published_at, created_at, linkedin_post_urn")
       .eq("user_id", user.id)
       .order("created_at", { ascending: false })
       .then((r) => (r.data ?? []) as PostLite[]),

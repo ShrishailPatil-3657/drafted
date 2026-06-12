@@ -1,7 +1,9 @@
 "use client"
 
+import { useRef, useState } from "react"
+import { useRouter } from "next/navigation"
 import Link from "next/link"
-import { PenLine } from "lucide-react"
+import { ExternalLink, PenLine, Pencil } from "lucide-react"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import type { Pipeline } from "@/lib/dashboard/mock-data"
 
@@ -25,44 +27,116 @@ function formatScheduled(dateStr: string) {
   return new Date(dateStr).toLocaleDateString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" })
 }
 
-function PostCard({ excerpt, tags, date, index = 0 }: { excerpt: string; tags: string[]; date: string; index?: number }) {
+function linkedInUrl(urn: string): string {
+  return `https://www.linkedin.com/feed/update/${encodeURIComponent(urn)}/`
+}
+
+type PostCardProps = {
+  postId: string
+  excerpt: string
+  tags: string[]
+  date: string
+  status: "draft" | "review" | "scheduled" | "published"
+  linkedinPostUrn?: string | null
+  index?: number
+}
+
+function PostCard({ postId, excerpt, tags, date, status, linkedinPostUrn, index = 0 }: PostCardProps) {
   const reduce = useReducedMotion()
   const delay = index * 0.055
+  const router = useRouter()
+  const [menuOpen, setMenuOpen] = useState(false)
+  const cardRef = useRef<HTMLDivElement>(null)
+
+  function handleClick() {
+    if (status !== "published") {
+      router.push(`/dashboard/create?postId=${postId}`)
+      return
+    }
+    setMenuOpen((v) => !v)
+  }
 
   return (
-    <motion.div
-      layout
-      initial={reduce ? false : { opacity: 0, y: 14, scale: 0.96 }}
-      animate={{
-        opacity: 1,
-        y: 0,
-        scale: 1,
-        // brief ring-glow that pulses once after the card settles
-        boxShadow: reduce
-          ? "0 0 0 0px rgba(255,255,255,0)"
-          : [
-              "0 0 0 0px rgba(255,255,255,0)",
-              "0 0 0 1.5px rgba(255,255,255,0.13)",
-              "0 0 0 0px rgba(255,255,255,0)",
-            ],
-      }}
-      exit={{ opacity: 0, scale: 0.95, y: -6, transition: { duration: 0.16, ease: "easeIn" } }}
-      transition={{
-        opacity: { duration: 0.4, ease: [0.16, 1, 0.3, 1], delay },
-        y: { duration: 0.5, ease: [0.16, 1, 0.3, 1], delay },
-        scale: { duration: 0.5, ease: [0.16, 1, 0.3, 1], delay },
-        boxShadow: { delay: delay + 0.35, duration: 1.1, ease: "easeOut" },
-        layout: { duration: 0.3, ease: [0.16, 1, 0.3, 1] },
-      }}
-      whileHover={reduce ? undefined : { y: -2, transition: { duration: 0.2 } }}
-      className="cursor-pointer rounded-xl border border-border/50 bg-background/40 p-3 hover:border-border"
-    >
-      <p className="line-clamp-2 text-[13px] font-medium leading-relaxed">{excerpt}</p>
-      <div className="mt-3 flex items-end justify-between gap-2">
-        <p className="text-[10px] leading-relaxed text-muted-foreground/55">{tags.join(" · ")}</p>
-        <span className="shrink-0 font-mono text-[10px] text-muted-foreground/50">{date}</span>
-      </div>
-    </motion.div>
+    <div className="relative">
+      <motion.div
+        ref={cardRef}
+        layout
+        initial={reduce ? false : { opacity: 0, y: 14, scale: 0.96 }}
+        animate={{
+          opacity: 1,
+          y: 0,
+          scale: 1,
+          boxShadow: reduce
+            ? "0 0 0 0px rgba(255,255,255,0)"
+            : [
+                "0 0 0 0px rgba(255,255,255,0)",
+                "0 0 0 1.5px rgba(255,255,255,0.13)",
+                "0 0 0 0px rgba(255,255,255,0)",
+              ],
+        }}
+        exit={{ opacity: 0, scale: 0.95, y: -6, transition: { duration: 0.16, ease: "easeIn" } }}
+        transition={{
+          opacity: { duration: 0.4, ease: [0.16, 1, 0.3, 1], delay },
+          y: { duration: 0.5, ease: [0.16, 1, 0.3, 1], delay },
+          scale: { duration: 0.5, ease: [0.16, 1, 0.3, 1], delay },
+          boxShadow: { delay: delay + 0.35, duration: 1.1, ease: "easeOut" },
+          layout: { duration: 0.3, ease: [0.16, 1, 0.3, 1] },
+        }}
+        whileHover={reduce ? undefined : { y: -2, transition: { duration: 0.2 } }}
+        onClick={handleClick}
+        className="cursor-pointer rounded-xl border border-border/50 bg-background/40 p-3 hover:border-border select-none"
+      >
+        <p className="line-clamp-2 text-[13px] font-medium leading-relaxed">{excerpt}</p>
+        <div className="mt-3 flex items-end justify-between gap-2">
+          <p className="text-[10px] leading-relaxed text-muted-foreground/55">{tags.join(" · ")}</p>
+          <span className="shrink-0 font-mono text-[10px] text-muted-foreground/50">{date}</span>
+        </div>
+      </motion.div>
+
+      {/* Published post action menu */}
+      <AnimatePresence>
+        {menuOpen && (
+          <>
+            {/* backdrop to dismiss */}
+            <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.94, y: -4 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.94, y: -4 }}
+              transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
+              className="absolute left-0 top-full z-20 mt-1.5 w-full min-w-44 overflow-hidden rounded-xl border border-border/70 bg-popover shadow-lg"
+            >
+              {linkedinPostUrn ? (
+                <a
+                  href={linkedInUrl(linkedinPostUrn)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setMenuOpen(false)}
+                  className="flex items-center gap-2.5 px-4 py-3 text-[13px] font-medium transition-colors hover:bg-muted/60"
+                >
+                  <ExternalLink className="size-3.5 shrink-0 text-muted-foreground" />
+                  View on LinkedIn
+                </a>
+              ) : (
+                <div className="px-4 py-3 text-[12px] text-muted-foreground/60">
+                  No LinkedIn link available
+                </div>
+              )}
+              <button
+                onClick={() => {
+                  setMenuOpen(false)
+                  router.push(`/dashboard/create?postId=${postId}`)
+                }}
+                className="flex w-full items-center gap-2.5 border-t border-border/50 px-4 py-3 text-[13px] font-medium transition-colors hover:bg-muted/60"
+              >
+                <Pencil className="size-3.5 shrink-0 text-muted-foreground" />
+                Open in editor
+              </button>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+    </div>
   )
 }
 
@@ -154,22 +228,22 @@ export function ContentPipeline({ data }: { data: Pipeline }) {
       <div className="grid grid-cols-1 gap-3 @[800px]/main:grid-cols-2 @[1200px]/main:grid-cols-4">
         <Column columnKey="draft" label="Draft" count={draft.length}>
           {draft.map((p, i) => (
-            <PostCard key={p.id} excerpt={p.excerpt} tags={p.tags} date={timeAgo(p.createdAt)} index={i} />
+            <PostCard key={p.id} postId={p.id} status="draft" excerpt={p.excerpt} tags={p.tags} date={timeAgo(p.createdAt)} index={i} />
           ))}
         </Column>
         <Column columnKey="review" label="Needs Review" count={review.length}>
           {review.map((p, i) => (
-            <PostCard key={p.id} excerpt={p.excerpt} tags={p.tags} date={timeAgo(p.createdAt)} index={i} />
+            <PostCard key={p.id} postId={p.id} status="review" excerpt={p.excerpt} tags={p.tags} date={timeAgo(p.createdAt)} index={i} />
           ))}
         </Column>
         <Column columnKey="scheduled" label="Scheduled" count={scheduled.length}>
           {scheduled.map((p, i) => (
-            <PostCard key={p.id} excerpt={p.excerpt} tags={p.tags} date={formatScheduled(p.scheduledFor)} index={i} />
+            <PostCard key={p.id} postId={p.id} status="scheduled" excerpt={p.excerpt} tags={p.tags} date={formatScheduled(p.scheduledFor)} index={i} />
           ))}
         </Column>
         <Column columnKey="published" label="Published" count={published.length}>
           {published.map((p, i) => (
-            <PostCard key={p.id} excerpt={p.excerpt} tags={p.tags} date={timeAgo(p.publishedAt)} index={i} />
+            <PostCard key={p.id} postId={p.id} status="published" linkedinPostUrn={p.linkedinPostUrn} excerpt={p.excerpt} tags={p.tags} date={timeAgo(p.publishedAt)} index={i} />
           ))}
         </Column>
       </div>

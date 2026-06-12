@@ -1,12 +1,12 @@
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import { createPortalSession, createCheckoutSession } from '@/actions/stripe'
-import { PLANS } from '@/lib/payments/client'
+import { createPortalSession, createCheckoutSession } from '@/actions/payments'
+import { PLAN_LIMITS, PRICES, PAYMENTS_LIVE, type Plan, type BillingCycle, type AbCohort } from '@/lib/payments/client'
 import { getMonthlyUsage } from '@/lib/usage'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
-import { CheckIcon, MicIcon, ArrowRightIcon } from 'lucide-react'
+import { MicIcon, ArrowRightIcon } from 'lucide-react'
 import Link from 'next/link'
 import { PostFooterSection } from '@/components/drafted/settings/post-footer-section'
 
@@ -32,8 +32,40 @@ export default async function SettingsPage() {
     .maybeSingle()
   const postFooter = voiceData?.post_footer ?? ''
 
+  const { data: sub } = await supabase
+    .from('subscriptions')
+    .select('status, plan, billing_cycle, ab_cohort, is_beta, trial_ends_at, current_period_end')
+    .eq('user_id', user.id)
+    .maybeSingle()
+
   const usage = await getMonthlyUsage(supabase, user.id)
-  const plan = PLANS.starter
+
+  const status = (sub?.status ?? 'free') as string
+  const rawPlan = sub?.plan
+  const plan: Plan = rawPlan === 'pro' ? 'pro' : 'starter'
+  const rawCycle = sub?.billing_cycle
+  const billingCycle: BillingCycle =
+    rawCycle === '6month' || rawCycle === 'yearly' ? rawCycle : 'monthly'
+  const rawCohort = sub?.ab_cohort
+  const cohort: AbCohort = rawCohort === 'a' ? 'a' : 'b'
+  const isBeta = sub?.is_beta ?? false
+  const trialEndsAt = sub?.trial_ends_at ?? null
+  const currentPeriodEnd = sub?.current_period_end ?? null
+
+  const isPaid = usage.isPaid
+  const hasAccess = usage.hasAccess
+  const ideasUsed = usage.ideasUsed
+  const ideasLimit = usage.ideasLimit
+  const planLimits = PLAN_LIMITS[plan]
+  const monthlyPrice = PRICES[plan][billingCycle][cohort]
+  const planLabel = plan === 'pro' ? 'Pro' : 'Starter'
+
+  // Trial days remaining
+  let trialDaysRemaining: number | null = null
+  if (status === 'trialing' && trialEndsAt) {
+    const msLeft = new Date(trialEndsAt).getTime() - Date.now()
+    trialDaysRemaining = Math.max(0, Math.ceil(msLeft / (1000 * 60 * 60 * 24)))
+  }
 
   const statusLabel: Record<string, string> = {
     free: 'Free',
@@ -42,6 +74,7 @@ export default async function SettingsPage() {
     canceled: 'Canceled',
     past_due: 'Past due',
     incomplete: 'Incomplete',
+    expired: 'Expired',
   }
 
   const statusColor: Record<string, string> = {
@@ -51,13 +84,14 @@ export default async function SettingsPage() {
     canceled: 'bg-muted text-muted-foreground',
     past_due: 'bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300',
     incomplete: 'bg-muted text-muted-foreground',
+    expired: 'bg-muted text-muted-foreground',
   }
 
-  const isPaid = usage.isPaid
-  const ideasUsed = usage.ideasUsed
-  const ideasLimit = usage.ideasLimit
   const ideasLeft = Math.max(0, ideasLimit - ideasUsed)
-  const status = isPaid ? 'active' : 'free'
+
+  function formatDate(iso: string) {
+    return new Date(iso).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
+  }
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-12 space-y-10">
@@ -116,7 +150,7 @@ export default async function SettingsPage() {
       <Separator />
 
       {/* Subscription */}
-      <section className="space-y-4">
+      <section id="billing" className="space-y-4">
         <h2 className="text-sm font-medium text-muted-foreground uppercase tracking-widest">Subscription</h2>
         <div className="rounded-xl border border-border bg-card divide-y divide-border">
 
@@ -124,19 +158,51 @@ export default async function SettingsPage() {
           <div className="px-5 py-4 flex items-center justify-between gap-4">
             <div>
               <p className="text-sm font-medium text-foreground">
-                {isPaid ? plan.name : 'Free plan'}
+                {isBeta ? 'Beta access' : hasAccess ? `${planLabel} plan` : 'Free plan'}
               </p>
               <p className="text-xs text-muted-foreground mt-0.5">
-                {isPaid ? 'Unlimited ideas per month' : `${ideasLeft} of ${ideasLimit} ideas left this month`}
+                {isBeta
+                  ? 'Full access — no payment needed'
+                  : hasAccess
+                  ? planLimits.ideasPerMonth === Infinity
+                    ? 'Unlimited ideas per month'
+                    : `${planLimits.ideasPerMonth} ideas per month`
+                  : `${ideasLeft} of ${ideasLimit} ideas left this month`}
               </p>
             </div>
-            <Badge className={`text-xs font-medium border-0 shrink-0 ${statusColor[status]}`}>
-              {statusLabel[status]}
-            </Badge>
+            {isBeta ? (
+              <Badge className="text-xs font-medium border-0 shrink-0 bg-violet-100 text-violet-700 dark:bg-violet-900/50 dark:text-violet-300">
+                Beta
+              </Badge>
+            ) : (
+              <Badge className={`text-xs font-medium border-0 shrink-0 ${statusColor[status]}`}>
+                {statusLabel[status] ?? status}
+              </Badge>
+            )}
           </div>
 
-          {/* Usage meter — only shown on free plan */}
-          {!isPaid && (
+          {/* Trial banner */}
+          {status === 'trialing' && trialEndsAt && (
+            <div className="px-5 py-4 bg-blue-950/30">
+              <p className="text-sm text-blue-300">
+                {trialDaysRemaining === 0
+                  ? `Trial ends today — you'll be charged $${monthlyPrice} today.`
+                  : `Trial ends in ${trialDaysRemaining} day${trialDaysRemaining === 1 ? '' : 's'} — you'll be charged $${monthlyPrice} on ${formatDate(trialEndsAt)}.`}
+              </p>
+            </div>
+          )}
+
+          {/* Renewal date — active paid */}
+          {status === 'active' && currentPeriodEnd && (
+            <div className="px-5 py-4">
+              <p className="text-xs text-muted-foreground">
+                Renews {formatDate(currentPeriodEnd)} · ${monthlyPrice}/mo
+              </p>
+            </div>
+          )}
+
+          {/* Usage — free plan: meter with limit */}
+          {!hasAccess && !isBeta && (
             <div className="px-5 py-4 space-y-2">
               <div className="flex items-center justify-between text-xs text-muted-foreground">
                 <span>{ideasLeft} ideas remaining</span>
@@ -152,39 +218,45 @@ export default async function SettingsPage() {
             </div>
           )}
 
-          {/* Features list — paid only */}
-          {isPaid && (
-            <div className="px-5 py-4">
-              <ul className="space-y-1.5">
-                {plan.features.map((f) => (
-                  <li key={f} className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <CheckIcon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                    {f}
-                  </li>
-                ))}
-              </ul>
+          {/* Usage — beta + paid: activity count, no ceiling */}
+          {(isBeta || hasAccess) && (
+            <div className="px-5 py-4 flex items-center justify-between">
+              <p className="text-xs text-muted-foreground">Ideas this month</p>
+              <p className="text-xs font-medium text-foreground tabular-nums">{ideasUsed}</p>
             </div>
           )}
 
           {/* CTA */}
-          <div className="px-5 py-4">
-            {isPaid ? (
-              <form action={async () => { 'use server'; await createPortalSession() }}>
-                <Button type="submit" variant="outline" className="w-full">
-                  Manage subscription
-                </Button>
-              </form>
-            ) : (
-              <form action={async () => { 'use server'; await createCheckoutSession() }}>
-                <Button
-                  type="submit"
-                  className="w-full bg-foreground text-background hover:bg-foreground/90 font-medium"
-                >
-                  Upgrade to {plan.name}
-                </Button>
-              </form>
-            )}
-          </div>
+          {!isBeta && (
+            <div className="px-5 py-4 space-y-2">
+              {PAYMENTS_LIVE ? (
+                <>
+                  {hasAccess ? (
+                    <form action={async () => { 'use server'; await createPortalSession() }}>
+                      <Button type="submit" variant="outline" className="w-full">
+                        Manage subscription
+                      </Button>
+                    </form>
+                  ) : (
+                    <Link href="/pricing">
+                      <Button className="w-full bg-foreground text-background hover:bg-foreground/90 font-medium">
+                        View plans
+                      </Button>
+                    </Link>
+                  )}
+                  {plan === 'starter' && hasAccess && (
+                    <form action={async () => { 'use server'; await createCheckoutSession('pro', billingCycle, cohort) }}>
+                      <Button type="submit" variant="outline" className="w-full">
+                        Upgrade to Pro
+                      </Button>
+                    </form>
+                  )}
+                </>
+              ) : (
+                <p className="text-sm text-muted-foreground">Billing is setting up — check back soon.</p>
+              )}
+            </div>
+          )}
 
         </div>
       </section>

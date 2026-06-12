@@ -1,11 +1,11 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { Plus } from "lucide-react"
 import { PostSlidePanel } from "@/components/drafted/posts/post-slide-panel"
 import { NewPostModal } from "@/components/drafted/posts/new-post-modal"
 import { angleLabel } from "@/lib/create/angles"
 import { STATUS_BADGE, timeAgo, formatScheduled } from "@/lib/posts/format"
+import { MessageSquareIcon } from "lucide-react"
 
 type PostRow = {
   id: string
@@ -19,6 +19,12 @@ type PostRow = {
   linkedin_post_urn: string | null
   created_at: string
   updated_at: string
+}
+
+type CaptureRow = {
+  id: string
+  raw_text: string
+  created_at: string
 }
 
 const TABS = [
@@ -37,13 +43,36 @@ type UserProfile = {
   headline: string
 }
 
+/** Format a date as "Jun 11" or "Jun 11, 2024" if not current year. */
+function formatDate(dateStr: string): string {
+  const d = new Date(dateStr)
+  const now = new Date()
+  const opts: Intl.DateTimeFormatOptions =
+    d.getFullYear() === now.getFullYear()
+      ? { month: "short", day: "numeric" }
+      : { month: "short", day: "numeric", year: "numeric" }
+  return d.toLocaleDateString("en-US", opts)
+}
+
+/** Format a timestamp as "Jun 11, 9:00 AM". */
+function formatTimestamp(dateStr: string): string {
+  return new Date(dateStr).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  })
+}
+
 export function PostsLibrary({
   posts,
+  captures = [],
   linkedinConnected,
   initialTab = "all",
   userProfile,
 }: {
   posts: PostRow[]
+  captures?: CaptureRow[]
   linkedinConnected: boolean
   initialTab?: string
   userProfile?: UserProfile
@@ -53,6 +82,13 @@ export function PostsLibrary({
   const [tab, setTab] = useState<TabKey>(safeInitialTab)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [showModal, setShowModal] = useState(false)
+
+  // Build a lookup map for captures
+  const captureMap = useMemo(() => {
+    const m = new Map<string, CaptureRow>()
+    for (const c of captures) m.set(c.id, c)
+    return m
+  }, [captures])
 
   const counts = useMemo(() => {
     const c: Record<string, number> = { all: list.length }
@@ -70,6 +106,31 @@ export function PostsLibrary({
     return list.filter((p) => p.status === t.status)
   }, [list, tab])
 
+  // Group posts by capture. Posts without a capture form a separate "manual" group.
+  const groups = useMemo(() => {
+    const captureGroups = new Map<string, PostRow[]>()
+    const manual: PostRow[] = []
+
+    for (const p of visible) {
+      if (p.capture_id) {
+        const arr = captureGroups.get(p.capture_id) ?? []
+        arr.push(p)
+        captureGroups.set(p.capture_id, arr)
+      } else {
+        manual.push(p)
+      }
+    }
+
+    // Sort captures by the most recent post in each group (newest first)
+    const captureEntries = Array.from(captureGroups.entries()).sort((a, b) => {
+      const aDate = Math.max(...a[1].map((p) => new Date(p.created_at).getTime()))
+      const bDate = Math.max(...b[1].map((p) => new Date(p.created_at).getTime()))
+      return bDate - aDate
+    })
+
+    return { captureEntries, manual }
+  }, [visible])
+
   const selectedPost = list.find((p) => p.id === selectedId) ?? null
 
   function patch(id: string, fields: Partial<PostRow>) {
@@ -80,6 +141,10 @@ export function PostsLibrary({
     setList((prev) => prev.filter((p) => p.id !== id))
     if (selectedId === id) setSelectedId(null)
   }
+
+  const hasCaptureGroups = groups.captureEntries.length > 0
+  const hasManual = groups.manual.length > 0
+  const showGroupHeaders = hasCaptureGroups && (hasCaptureGroups || hasManual)
 
   return (
     <>
@@ -111,21 +176,72 @@ export function PostsLibrary({
             })}
           </div>
 
-          {/* Post cards */}
+          {/* Post list — grouped by capture */}
           {visible.length === 0 ? (
             <div className="rounded-2xl border border-border bg-card/40 p-6 text-center">
               <p className="text-sm text-muted-foreground">Nothing here yet.</p>
             </div>
           ) : (
-            <div className="flex flex-col gap-2">
-              {visible.map((post) => (
-                <PostCard
-                  key={post.id}
-                  post={post}
-                  isSelected={selectedId === post.id}
-                  onClick={() => setSelectedId(post.id === selectedId ? null : post.id)}
-                />
-              ))}
+            <div className="flex flex-col gap-4">
+              {/* Capture-linked groups */}
+              {groups.captureEntries.map(([captureId, capturePosts]) => {
+                const capture = captureMap.get(captureId)
+                const showTimestamps = capturePosts.length > 1
+                return (
+                  <div key={captureId}>
+                    {showGroupHeaders && capture && (
+                      <div className="mb-2 flex items-start gap-2 px-1">
+                        <MessageSquareIcon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground/50" />
+                        <div className="min-w-0">
+                          <p className="truncate text-xs text-muted-foreground/70 leading-relaxed">
+                            {capture.raw_text.length > 100
+                              ? `${capture.raw_text.slice(0, 100).trim()}…`
+                              : capture.raw_text}
+                          </p>
+                          <p className="mt-0.5 text-[10px] text-muted-foreground/40">
+                            {formatDate(capture.created_at)} · {capturePosts.length} post{capturePosts.length !== 1 ? "s" : ""}
+                          </p>
+                        </div>
+                      </div>
+                    )}
+                    <div className="flex flex-col gap-2">
+                      {capturePosts.map((post) => (
+                        <PostCard
+                          key={post.id}
+                          post={post}
+                          isSelected={selectedId === post.id}
+                          showTimestamp={showTimestamps}
+                          onClick={() => setSelectedId(post.id === selectedId ? null : post.id)}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )
+              })}
+
+              {/* Manual posts (no capture) */}
+              {hasManual && (
+                <div>
+                  {showGroupHeaders && hasCaptureGroups && (
+                    <div className="mb-2 px-1">
+                      <p className="text-[10px] font-medium uppercase tracking-widest text-muted-foreground/40">
+                        Other posts
+                      </p>
+                    </div>
+                  )}
+                  <div className="flex flex-col gap-2">
+                    {groups.manual.map((post) => (
+                      <PostCard
+                        key={post.id}
+                        post={post}
+                        isSelected={selectedId === post.id}
+                        showTimestamp={false}
+                        onClick={() => setSelectedId(post.id === selectedId ? null : post.id)}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -156,10 +272,12 @@ export function PostsLibrary({
 function PostCard({
   post,
   isSelected,
+  showTimestamp,
   onClick,
 }: {
   post: PostRow
   isSelected: boolean
+  showTimestamp: boolean
   onClick: () => void
 }) {
   const dateLabel =
@@ -169,7 +287,9 @@ function PostCard({
         ? "Publish failed"
         : post.status === "published" && post.published_at
           ? `Published ${timeAgo(post.published_at)}`
-          : timeAgo(post.created_at)
+          : showTimestamp
+            ? formatTimestamp(post.created_at)
+            : timeAgo(post.created_at)
 
   const statusLabel = post.status === "review" ? "Needs Review" : post.status
 

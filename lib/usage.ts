@@ -1,8 +1,10 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { PLAN_LIMITS, type Plan } from '@/lib/payments/client'
 
-export const IDEAS_PER_MONTH = 20
-export const POSTS_PER_MONTH = 60
+// Free-tier hard limits (before any subscription)
+export const IDEAS_PER_MONTH = 3
+export const POSTS_PER_MONTH = 9 // 3 ideas × 3 variations
 
 export type MonthlyUsage = {
   ideasUsed: number
@@ -10,6 +12,9 @@ export type MonthlyUsage = {
   ideasLimit: number
   postsLimit: number
   isPaid: boolean
+  isBeta: boolean
+  hasAccess: boolean
+  plan: Plan
   /** Resets the 1st of next month. ISO date string YYYY-MM-DD. */
   resetsOn: string
 }
@@ -37,7 +42,7 @@ export async function getMonthlyUsage(
   const [subRes, capturesRes, createPostRes, postsRes] = await Promise.all([
     supabase
       .from('subscriptions')
-      .select('status')
+      .select('status, plan, is_beta')
       .eq('user_id', userId)
       .maybeSingle(),
     supabase
@@ -60,7 +65,14 @@ export async function getMonthlyUsage(
   ])
 
   const subStatus = subRes.data?.status ?? 'free'
+  const plan = (subRes.data?.plan ?? 'starter') as Plan
+  const isBeta = subRes.data?.is_beta ?? false
   const isPaid = subStatus === 'active' || subStatus === 'trialing'
+  const hasAccess = isBeta || isPaid
+
+  const planLimits = PLAN_LIMITS[plan]
+  const ideasLimit = hasAccess ? planLimits.ideasPerMonth : IDEAS_PER_MONTH
+  const postsLimit = hasAccess ? (planLimits.ideasPerMonth === Infinity ? Infinity : planLimits.ideasPerMonth * planLimits.variationsPerIdea) : POSTS_PER_MONTH
 
   const ideasUsed = (capturesRes.count ?? 0) + (createPostRes.count ?? 0)
   const postsGenerated = postsRes.count ?? 0
@@ -68,22 +80,26 @@ export async function getMonthlyUsage(
   return {
     ideasUsed,
     postsGenerated,
-    ideasLimit: IDEAS_PER_MONTH,
-    postsLimit: POSTS_PER_MONTH,
+    ideasLimit,
+    postsLimit,
     isPaid,
+    isBeta,
+    hasAccess,
+    plan,
     resetsOn: nextMonthReset(),
   }
 }
 
 export function isAtIdeaLimit(u: MonthlyUsage): boolean {
-  return !u.isPaid && u.ideasUsed >= u.ideasLimit
+  return !u.hasAccess && u.ideasUsed >= u.ideasLimit
 }
 
 export function isAtPostLimit(u: MonthlyUsage): boolean {
-  return !u.isPaid && u.postsGenerated >= u.postsLimit
+  return !u.hasAccess && u.postsGenerated >= u.postsLimit
 }
 
 export function ideasRemaining(u: MonthlyUsage): number {
-  if (u.isPaid) return Infinity
+  if (u.hasAccess && u.ideasLimit === Infinity) return Infinity
+  if (u.hasAccess) return Math.max(0, u.ideasLimit - u.ideasUsed)
   return Math.max(0, u.ideasLimit - u.ideasUsed)
 }

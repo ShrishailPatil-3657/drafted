@@ -27,7 +27,9 @@ function smartHourForDay(day: Date): { h: number; m: number } {
     cand.setHours(s.h, s.m, 0, 0)
     return cand.getTime() > now.getTime() + 30 * 60_000
   })
-  return next ?? { h: 9, m: 0 }
+  // No suggested slot left today — default to 1 hour from now, capped at 23:00
+  const fallbackH = Math.min(now.getHours() + 1, 23)
+  return next ?? { h: fallbackH, m: 0 }
 }
 
 export function DayComposer({
@@ -155,16 +157,22 @@ export function DayComposer({
         <div className="mb-3 flex flex-wrap gap-1.5">
           {SUGGESTED.map((s) => {
             const active = hour === s.h && minute === s.m
+            const cand = new Date(day)
+            cand.setHours(s.h, s.m, 0, 0)
+            const isPastSlot = cand.getTime() <= Date.now()
             return (
               <button
                 key={s.label}
                 type="button"
+                disabled={isPastSlot}
                 onClick={() => applyTime(s.h, s.m)}
                 className={[
                   "rounded-full border px-3 py-1 text-xs font-medium transition-all",
-                  active
-                    ? "border-transparent bg-foreground text-background"
-                    : "border-border/70 text-muted-foreground hover:border-foreground/30 hover:text-foreground",
+                  isPastSlot
+                    ? "cursor-not-allowed border-border/30 text-muted-foreground/40"
+                    : active
+                      ? "border-transparent bg-foreground text-background"
+                      : "border-border/70 text-muted-foreground hover:border-foreground/30 hover:text-foreground",
                 ].join(" ")}
               >
                 {s.label}

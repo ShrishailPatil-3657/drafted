@@ -42,7 +42,9 @@ export default async function AnalyticsPage() {
   const totalPublished = publishedPosts.length
   const goodPosts = publishedPosts.filter((p) => p.quality_signal === 'good').length
   const badPosts = publishedPosts.filter((p) => p.quality_signal === 'bad').length
-  const approvalRate = totalPublished > 0 ? Math.round((goodPosts / totalPublished) * 100) : null
+  const totalRatedPublished = goodPosts + badPosts
+  // Use rated posts as the denominator — unrated published posts don't count against approval
+  const approvalRate = totalRatedPublished > 0 ? Math.round((goodPosts / totalRatedPublished) * 100) : null
 
   // First draft acceptance rate
   const withAcceptance = analytics.filter((a) => a.first_draft_accepted != null)
@@ -97,6 +99,7 @@ export default async function AnalyticsPage() {
         <MetricCard
           label="Posts published"
           value={totalPublished > 0 ? String(totalPublished) : '—'}
+          subtext={totalRatedPublished > 0 ? `${totalRatedPublished} rated` : undefined}
         />
         <MetricCard
           label="First draft kept"
@@ -158,7 +161,7 @@ export default async function AnalyticsPage() {
       )}
 
       {/* Post quality */}
-      {totalPublished > 0 && (goodPosts > 0 || badPosts > 0) && (
+      {totalRatedPublished > 0 && (
         <>
           <Separator />
           <section className="space-y-4">

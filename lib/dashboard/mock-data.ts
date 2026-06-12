@@ -48,12 +48,13 @@ export type RealPost = {
   content: string
   published_at: string
   quality_signal: string | null
+  linkedin_post_urn: string | null
 }
 
 export type DraftPost = { id: string; excerpt: string; tags: string[]; createdAt: string }
 export type ReviewPost = { id: string; excerpt: string; tags: string[]; createdAt: string }
 export type ScheduledPost = { id: string; excerpt: string; tags: string[]; scheduledFor: string }
-export type PublishedPost = { id: string; excerpt: string; tags: string[]; publishedAt: string }
+export type PublishedPost = { id: string; excerpt: string; tags: string[]; publishedAt: string; linkedinPostUrn: string | null }
 
 export type Pipeline = {
   draft: DraftPost[]
@@ -196,7 +197,7 @@ export async function getRecentPublishedPosts(): Promise<RealPost[]> {
 
   const { data } = await (await supabase)
     .from('posts')
-    .select('id, content, published_at, quality_signal')
+    .select('id, content, published_at, quality_signal, linkedin_post_urn')
     .eq('user_id', user.id)
     .eq('status', 'published')
     .order('published_at', { ascending: false })

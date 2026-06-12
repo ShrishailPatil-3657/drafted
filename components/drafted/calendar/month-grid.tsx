@@ -49,7 +49,7 @@ export function MonthGrid({
               dayKey={key}
               inMonth={day.getMonth() === cursorMonth}
               isToday={key === todayKey}
-              isPast={day.getTime() < new Date(todayKey).getTime()}
+              isPast={key < todayKey}
               posts={postsByDay.get(key) ?? []}
               drafts={drafts}
               linkedinConnected={linkedinConnected}

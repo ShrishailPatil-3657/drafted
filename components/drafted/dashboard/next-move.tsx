@@ -79,6 +79,15 @@ export function NextMove({ data }: { data: NextMoveData }) {
               </span>
             </Link>
           </div>
+          <p className="mt-3 text-xs text-muted-foreground/60">
+            Not sure what to write?{" "}
+            <Link
+              href="/dashboard/create"
+              className="underline underline-offset-2 transition-colors hover:text-muted-foreground"
+            >
+              Get ideas first →
+            </Link>
+          </p>
         </>
       )}
     </motion.section>

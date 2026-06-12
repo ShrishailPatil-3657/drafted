@@ -17,7 +17,7 @@ export default async function PostsPage({
   } = await supabase.auth.getUser()
   if (!user) redirect("/login")
 
-  const [{ data: posts }, linkedin, { data: profile }, { data: voice }] = await Promise.all([
+  const [{ data: posts }, { data: captures }, linkedin, { data: profile }, { data: voice }] = await Promise.all([
     supabase
       .from("posts")
       .select(
@@ -25,6 +25,11 @@ export default async function PostsPage({
       )
       .eq("user_id", user.id)
       .order("updated_at", { ascending: false }),
+    supabase
+      .from("captures")
+      .select("id, raw_text, created_at")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false }),
     getLinkedInConnection(user.id),
     supabase.from("profiles").select("full_name, avatar_url").eq("id", user.id).single(),
     supabase.from("voice_profiles").select("answers").eq("user_id", user.id).maybeSingle(),
@@ -50,6 +55,7 @@ export default async function PostsPage({
 
       <PostsLibrary
         posts={posts ?? []}
+        captures={captures ?? []}
         linkedinConnected={linkedin.connected && !linkedin.expired}
         initialTab={tab ?? "all"}
         userProfile={userProfile}

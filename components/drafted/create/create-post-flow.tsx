@@ -4,6 +4,7 @@ import * as React from "react"
 import { useRouter } from "next/navigation"
 import { Check, X } from "lucide-react"
 import { Composer } from "./composer"
+import { IdeaGenerator } from "./idea-generator"
 import { Followup } from "./followup"
 import { Variations } from "./variations"
 import { Editor, type EditorMedia } from "./editor"
@@ -41,19 +42,27 @@ export function CreatePostFlow({
   linkedinConnected,
   hasVoiceProfile,
   usage,
+  initialIdea,
+  initialAngle,
 }: {
   author: { name: string; headline: string; avatarUrl?: string | null }
   linkedinConnected: boolean
   hasVoiceProfile: boolean
   usage?: MonthlyUsage
+  initialIdea?: string
+  initialAngle?: string
 }) {
   const router = useRouter()
   const { capture } = useAnalytics()
   const [stage, setStage] = React.useState<Stage>("compose")
   const [mode, setMode] = React.useState<Mode>("voice")
 
-  const [idea, setIdea] = React.useState("")
-  const [angle, setAngle] = React.useState<PostAngle>("raw")
+  const [idea, setIdea] = React.useState(initialIdea ?? "")
+  const [angle, setAngle] = React.useState<PostAngle>(
+    (["raw", "story", "lesson", "hot_take", "playbook", "win", "other"].includes(initialAngle ?? "")
+      ? initialAngle
+      : "raw") as PostAngle
+  )
   const [customAngle, setCustomAngle] = React.useState("")
   const [followupQuestions, setFollowupQuestions] = React.useState<string[]>([])
   const [followupAnswers, setFollowupAnswers] = React.useState<string[]>([])
@@ -382,6 +391,15 @@ export function CreatePostFlow({
             <X className="size-4" />
           </button>
         </div>
+      )}
+
+      {stage === "compose" && (
+        <IdeaGenerator
+          onSelectIdea={(title, angle) => {
+            setIdea(title)
+            setAngle(angle)
+          }}
+        />
       )}
 
       {stage === "compose" && (

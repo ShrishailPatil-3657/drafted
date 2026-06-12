@@ -22,6 +22,7 @@ export type PostLite = {
   scheduled_for: string | null
   published_at: string | null
   created_at: string
+  linkedin_post_urn: string | null
 }
 
 const MS_PER_HOUR = 1000 * 60 * 60
@@ -148,6 +149,7 @@ export function derivePipeline(posts: PostLite[], perColumn = 6): Pipeline {
       excerpt: excerptOf(p),
       tags: tagsOf(p),
       publishedAt: p.published_at ?? p.created_at,
+      linkedinPostUrn: p.linkedin_post_urn,
     })),
   }
 }

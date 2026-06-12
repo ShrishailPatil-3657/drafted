@@ -61,7 +61,7 @@ export async function createCheckoutSession(_unused?: string) {
   if (!user) redirect('/login')
 
   await headers() // required before redirect in server actions
-  const checkoutUrl = buildCheckoutUrl(user.email!, user.id)
+  const checkoutUrl = buildCheckoutUrl(process.env.LEMONSQUEEZY_STARTER_MONTHLY_B ?? '', user.email!, user.id)
   redirect(checkoutUrl)
 }
 
