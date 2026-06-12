@@ -68,12 +68,19 @@ export function BetaAdminDashboard({
     return () => clearInterval(interval)
   }, [])
 
+  const [inviteUrl, setInviteUrl] = useState<string | null>(null)
+
   const handleGenerateInvite = async () => {
     const result = await createBetaInvite()
     if ("url" in result) {
-      await navigator.clipboard.writeText(result.url)
-      setCopyMsg("Invite link copied!")
-      setTimeout(() => setCopyMsg(""), 3000)
+      setInviteUrl(result.url)
+      try {
+        await navigator.clipboard.writeText(result.url)
+        setCopyMsg("Copied!")
+      } catch {
+        setCopyMsg("Link generated — copy it below")
+      }
+      setTimeout(() => setCopyMsg(""), 4000)
     }
   }
 
@@ -143,6 +150,30 @@ export function BetaAdminDashboard({
             </button>
           </div>
         </div>
+
+        {/* Invite URL display (fallback when clipboard is blocked) */}
+        {inviteUrl && (
+          <div
+            className="rounded-xl p-4 flex items-center gap-3"
+            style={{ background: "oklch(0.11 0.005 240)", border: "1px solid oklch(1 0 0 / 8%)" }}
+          >
+            <input
+              readOnly
+              value={inviteUrl}
+              onClick={(e) => (e.target as HTMLInputElement).select()}
+              className="flex-1 bg-transparent text-xs font-mono focus:outline-none"
+              style={{ color: "oklch(0.7 0.008 240)" }}
+            />
+            <button
+              type="button"
+              onClick={() => navigator.clipboard.writeText(inviteUrl).catch(() => {})}
+              className="shrink-0 px-3 py-1 text-xs rounded-lg transition-colors"
+              style={{ background: "oklch(0.18 0.005 240)", color: "oklch(0.65 0.008 240)" }}
+            >
+              Copy
+            </button>
+          </div>
+        )}
 
         {/* Pending applications */}
         {pendingApps.length > 0 && (
