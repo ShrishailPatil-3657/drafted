@@ -39,7 +39,7 @@ export async function trackBetaEvent(
   metadata: Record<string, unknown> = {}
 ): Promise<void> {
   const admin = createAdminClient()
-  await admin.from("beta_events").insert({ user_id: userId, event_type: eventType, metadata })
+  await admin.from("beta_events").insert({ user_id: userId, event_type: eventType, metadata: metadata as import("@/types/supabase").Json })
 }
 
 export async function createBetaInvite(
@@ -272,7 +272,7 @@ export async function sendEndOfBetaEmail(
   const email = authUser.user?.email
   if (!email) return { error: "User email not found" }
 
-  const name = profile?.full_name ?? email.split("@")[0]
+  const name = profile?.full_name ?? email.split("@")[0] ?? "there"
   const resend = new Resend(process.env.RESEND_API_KEY)
 
   await resend.emails.send({
