@@ -319,7 +319,7 @@ export function CreatePostFlow({
   }
 
   const activeStepIndex = STEPS.findIndex((s) => s.key === stage)
-  const ideasLeft = usage && !usage.isPaid ? Math.max(0, usage.ideasLimit - usage.ideasUsed) : null
+  const ideasLeft = usage && !usage.hasAccess ? Math.max(0, usage.ideasLimit - usage.ideasUsed) : null
   const isBlocked = ideasLeft !== null && ideasLeft === 0
 
   if (isBlocked) {

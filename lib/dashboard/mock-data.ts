@@ -3,8 +3,9 @@
  * Shapes are identical to the prior interface so no components need to change.
  */
 
-import { createClient } from '@/lib/supabase/server'
-import { cookies } from 'next/headers'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { Database } from '@/types/supabase'
+import type { PostLite } from '@/lib/dashboard/derive'
 
 export type TimeRange = '7d' | '30d' | '90d'
 
@@ -63,79 +64,53 @@ export type Pipeline = {
   published: PublishedPost[]
 }
 
-async function authedSupabase() {
-  await cookies()
-  return createClient()
-}
-
-/** Content health: 4 real metrics from the posts table for this month. */
-export async function getContentHealthMetrics(): Promise<GrowthMetric[]> {
-  const supabase = await authedSupabase()
-  const {
-    data: { user },
-  } = await (await supabase).auth.getUser()
-  if (!user) return []
-
+/**
+ * Content health: 4 metrics for the current month. Posts-derived counts come
+ * from the already-fetched `posts` array; only `captures` and `post_analytics`
+ * (other tables) are queried — down from 6 queries to 2.
+ */
+export async function getContentHealthMetrics(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+  posts: PostLite[],
+): Promise<GrowthMetric[]> {
   const monthStart = new Date()
   monthStart.setDate(1)
   monthStart.setHours(0, 0, 0, 0)
   const monthStartIso = monthStart.toISOString()
 
-  const [publishedRes, capturesRes, inReviewRes, ratedRes, analyticsRes, publishedCapturesRes] = await Promise.all([
-    (await supabase)
-      .from('posts')
-      .select('id', { count: 'exact', head: true })
-      .eq('user_id', user.id)
-      .eq('status', 'published')
-      .gte('published_at', monthStartIso),
-    (await supabase)
+  const publishedThisMonth = (p: PostLite) =>
+    p.status === 'published' && !!p.published_at && new Date(p.published_at) >= monthStart
+
+  const published = posts.filter(publishedThisMonth).length
+  const publishedCaptureIds = new Set(
+    posts.filter((p) => publishedThisMonth(p) && p.capture_id).map((p) => p.capture_id as string),
+  )
+
+  const [capturesRes, analyticsRes] = await Promise.all([
+    supabase
       .from('captures')
-      .select('id, status', { count: 'exact' })
-      .eq('user_id', user.id)
+      .select('id, status')
+      .eq('user_id', userId)
       .gte('created_at', monthStartIso),
-    (await supabase)
-      .from('posts')
-      .select('id', { count: 'exact', head: true })
-      .eq('user_id', user.id)
-      .eq('status', 'review'),
-    (await supabase)
-      .from('posts')
-      .select('quality_signal')
-      .eq('user_id', user.id)
-      .not('quality_signal', 'is', null),
-    (await supabase)
+    supabase
       .from('post_analytics')
       .select('recognition_score')
-      .eq('user_id', user.id)
+      .eq('user_id', userId)
       .not('recognition_score', 'is', null)
       .gte('created_at', monthStartIso),
-    (await supabase)
-      .from('posts')
-      .select('capture_id')
-      .eq('user_id', user.id)
-      .eq('status', 'published')
-      .not('capture_id', 'is', null)
-      .gte('published_at', monthStartIso),
   ])
 
-  const published = publishedRes.count ?? 0
   const allCaptures = capturesRes.data ?? []
   const totalCaptures = allCaptures.length
   const readyCaptures = allCaptures.filter((c) => c.status === 'ready').length
   const captureRate = totalCaptures > 0 ? Math.round((readyCaptures / totalCaptures) * 100) : 0
-  const inReview = inReviewRes.count ?? 0
-
-  const ratedPosts = ratedRes.data ?? []
-  const goodCount = ratedPosts.filter((p) => p.quality_signal === 'good').length
-  const totalRated = ratedPosts.length
-  const approvalRate = totalRated > 0 ? Math.round((goodCount / totalRated) * 100) : 0
 
   const analyticsRows = analyticsRes.data ?? []
   const avgRecognition = analyticsRows.length > 0
     ? Math.round((analyticsRows.reduce((s, r) => s + (r.recognition_score ?? 0), 0) / analyticsRows.length) * 10) / 10
     : 0
 
-  const publishedCaptureIds = new Set((publishedCapturesRes.data ?? []).map((p) => p.capture_id))
   const thoughtToPublish = totalCaptures > 0
     ? Math.round((publishedCaptureIds.size / totalCaptures) * 100)
     : 0
@@ -148,79 +123,30 @@ export async function getContentHealthMetrics(): Promise<GrowthMetric[]> {
   ]
 }
 
-/** Publishing cadence: count of posts published per day for the last N days. */
-export async function getPublishingCadence(range: TimeRange): Promise<ImpressionPoint[]> {
-  const supabase = await authedSupabase()
-  const {
-    data: { user },
-  } = await (await supabase).auth.getUser()
-  if (!user) return []
-
-  const days = range === '7d' ? 7 : range === '30d' ? 30 : 90
-  const since = new Date()
-  since.setDate(since.getDate() - days)
-  since.setHours(0, 0, 0, 0)
-
-  const { data } = await (await supabase)
-    .from('posts')
-    .select('published_at')
-    .eq('user_id', user.id)
-    .eq('status', 'published')
-    .gte('published_at', since.toISOString())
-    .order('published_at', { ascending: true })
-
-  // Build a date → count map, then fill all days in the range with 0 if missing.
-  const counts: Record<string, number> = {}
-  for (const p of data ?? []) {
-    if (!p.published_at) continue
-    const day = p.published_at.slice(0, 10)
-    counts[day] = (counts[day] ?? 0) + 1
-  }
-
-  const result: ImpressionPoint[] = []
-  for (let i = 0; i < days; i++) {
-    const d = new Date(since)
-    d.setDate(since.getDate() + i)
-    const key = d.toISOString().slice(0, 10)
-    result.push({ date: key, impressions: counts[key] ?? 0 })
-  }
-  return result
+/** Last 5 published posts with quality_signal for the rating UI. Pure: derived
+ *  from the posts array the page already fetched. */
+export function getRecentPublishedPosts(posts: PostLite[]): RealPost[] {
+  return posts
+    .filter((p) => p.status === 'published' && p.published_at)
+    .sort(
+      (a, b) =>
+        new Date(b.published_at as string).getTime() -
+        new Date(a.published_at as string).getTime(),
+    )
+    .slice(0, 5)
+    .map((p) => ({
+      id: p.id,
+      content: p.content,
+      published_at: p.published_at as string,
+      quality_signal: p.quality_signal,
+      linkedin_post_urn: p.linkedin_post_urn,
+    }))
 }
 
-/** Last 5 published posts with quality_signal for the rating UI. */
-export async function getRecentPublishedPosts(): Promise<RealPost[]> {
-  const supabase = await authedSupabase()
-  const {
-    data: { user },
-  } = await (await supabase).auth.getUser()
-  if (!user) return []
-
-  const { data } = await (await supabase)
-    .from('posts')
-    .select('id, content, published_at, quality_signal, linkedin_post_urn')
-    .eq('user_id', user.id)
-    .eq('status', 'published')
-    .order('published_at', { ascending: false })
-    .limit(5)
-
-  return (data ?? []) as RealPost[]
-}
-
-/** Voice accuracy: real approval rate once ≥5 posts are rated. */
-export async function getVoiceAccuracy(): Promise<VoiceAccuracy> {
-  const supabase = await authedSupabase()
-  const {
-    data: { user },
-  } = await (await supabase).auth.getUser()
-  if (!user) return { score: 0, sampleSize: 0, edited: 0 }
-
-  const { data } = await (await supabase)
-    .from('posts')
-    .select('quality_signal')
-    .eq('user_id', user.id)
-    .not('quality_signal', 'is', null)
-
-  const rated = data ?? []
+/** Voice accuracy: approval rate over rated posts. Pure: derived from the posts
+ *  array. The UI treats it as meaningful once ≥5 posts are rated. */
+export function getVoiceAccuracy(posts: PostLite[]): VoiceAccuracy {
+  const rated = posts.filter((p) => p.quality_signal != null)
   const sampleSize = rated.length
   const goodCount = rated.filter((p) => p.quality_signal === 'good').length
   const score = sampleSize > 0 ? Math.round((goodCount / sampleSize) * 100) : 0

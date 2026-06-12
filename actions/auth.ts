@@ -1,9 +1,7 @@
 "use server"
 
 import { createClient } from "@/lib/supabase/server"
-import { createAdminClient } from "@/lib/supabase/admin"
 import { redirect } from "next/navigation"
-import type { AbCohort } from "@/lib/payments/client"
 
 export async function sendOtp(email: string): Promise<{ error?: string }> {
   const supabase = await createClient()
@@ -33,61 +31,46 @@ export async function verifyOtp(
 
   const userId = data.user.id
 
-  // Ensure a subscription row exists; assign A/B cohort on first-time creation
-  const admin = createAdminClient()
-  const { data: existingSub } = await admin
+  // The signup trigger (assign_beta_plan_on_signup) creates the subscription row
+  // — valid plan + a randomly assigned A/B cohort — when the auth user is
+  // created, so it already exists here. Read the cohort for analytics only.
+  const { data: sub } = await supabase
     .from("subscriptions")
-    .select("id, ab_cohort")
+    .select("ab_cohort")
     .eq("user_id", userId)
     .maybeSingle()
 
-  if (!existingSub) {
-    const cohort: AbCohort = Math.random() < 0.5 ? "a" : "b"
-    await admin.from("subscriptions").insert({
-      user_id: userId,
-      status: "free",
-      plan: "starter",
-      ab_cohort: cohort,
-    })
-
-    // Fire-and-forget PostHog identify (server-side)
-    const phKey = process.env.NEXT_PUBLIC_POSTHOG_KEY
-    const phHost = process.env.NEXT_PUBLIC_POSTHOG_HOST ?? "https://app.posthog.com"
-    if (phKey) {
-      fetch(`${phHost}/capture/`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          api_key: phKey,
-          event: "$identify",
-          distinct_id: userId,
-          properties: {
-            $set: { pricing_ab_cohort: cohort, email: data.user.email },
-          },
-        }),
-      }).catch(() => {}) // non-blocking
-    }
-  } else if (!existingSub.ab_cohort) {
-    // Back-fill cohort for existing rows that predate this change
-    const cohort: AbCohort = Math.random() < 0.5 ? "a" : "b"
-    await admin
-      .from("subscriptions")
-      .update({ ab_cohort: cohort })
-      .eq("user_id", userId)
+  // Fire-and-forget PostHog identify (server-side) with the pricing cohort.
+  // $identify is idempotent, so running it on every sign-in is harmless.
+  const phKey = process.env.NEXT_PUBLIC_POSTHOG_KEY
+  const phHost = process.env.NEXT_PUBLIC_POSTHOG_HOST ?? "https://app.posthog.com"
+  if (phKey && sub?.ab_cohort) {
+    fetch(`${phHost}/capture/`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        api_key: phKey,
+        event: "$identify",
+        distinct_id: userId,
+        properties: {
+          $set: { pricing_ab_cohort: sub.ab_cohort, email: data.user.email },
+        },
+      }),
+    }).catch(() => {}) // non-blocking
   }
 
   if (betaToken) {
     const { validateAndUseBetaToken, trackBetaEvent, sendBetaWelcomeEmail } =
       await import("@/actions/beta")
-    const activated = await validateAndUseBetaToken(betaToken, userId)
+    const activated = await validateAndUseBetaToken(betaToken, userId, email)
     if (activated) {
+      // Token activation succeeds only once per invite, so this branch is the
+      // user's first beta redemption — safe to send the welcome email.
       const name =
         (data.user.user_metadata?.full_name as string | undefined) ??
         email.split("@")[0] ??
         "there"
-      if (!existingSub) {
-        sendBetaWelcomeEmail(email, name).catch(() => {})
-      }
+      sendBetaWelcomeEmail(email, name).catch(() => {})
       trackBetaEvent(userId, "beta_signup").catch(() => {})
     }
   }

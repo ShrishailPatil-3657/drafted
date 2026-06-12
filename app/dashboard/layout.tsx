@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation"
 import { createClient } from "@/lib/supabase/server"
+import { getCurrentUser, getProfile } from "@/lib/auth/current-user"
 import { AppSidebar } from "@/components/app-sidebar"
 import { SiteHeader } from "@/components/site-header"
 import { MobileTabBar } from "@/components/drafted/mobile-tab-bar"
@@ -18,18 +19,12 @@ export default async function DashboardLayout({
   children: React.ReactNode
 }) {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getCurrentUser()
   if (!user) redirect("/login")
 
-  const [{ data: profile }, { count: reviewCount }, { data: subscription }] =
+  const [profile, { count: reviewCount }, { data: subscription }] =
     await Promise.all([
-      supabase
-        .from("profiles")
-        .select("onboarding_completed, full_name, avatar_url")
-        .eq("id", user.id)
-        .single(),
+      getProfile(),
       supabase
         .from("posts")
         .select("id", { count: "exact", head: true })

@@ -18,7 +18,11 @@ export async function GET(request: NextRequest) {
   if (betaToken) {
     const { validateAndUseBetaToken, trackBetaEvent, sendBetaWelcomeEmail } =
       await import("@/actions/beta")
-    const activated = await validateAndUseBetaToken(betaToken, data.user.id)
+    const activated = await validateAndUseBetaToken(
+      betaToken,
+      data.user.id,
+      data.user.email ?? undefined
+    )
     if (activated) {
       trackBetaEvent(data.user.id, "beta_signup").catch(() => {})
       const email = data.user.email ?? ""

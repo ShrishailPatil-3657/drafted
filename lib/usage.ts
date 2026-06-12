@@ -65,14 +65,24 @@ export async function getMonthlyUsage(
   ])
 
   const subStatus = subRes.data?.status ?? 'free'
-  const plan = (subRes.data?.plan ?? 'starter') as Plan
+  // The `plan` column can hold values outside our pricing tiers (e.g.
+  // 'beta_testing'). Normalize to a known Plan so PLAN_LIMITS[plan] is never
+  // undefined — indexing it with a raw string crashed the dashboard render.
+  const plan: Plan = subRes.data?.plan === 'pro' ? 'pro' : 'starter'
   const isBeta = subRes.data?.is_beta ?? false
   const isPaid = subStatus === 'active' || subStatus === 'trialing'
   const hasAccess = isBeta || isPaid
 
   const planLimits = PLAN_LIMITS[plan]
-  const ideasLimit = hasAccess ? planLimits.ideasPerMonth : IDEAS_PER_MONTH
-  const postsLimit = hasAccess ? (planLimits.ideasPerMonth === Infinity ? Infinity : planLimits.ideasPerMonth * planLimits.variationsPerIdea) : POSTS_PER_MONTH
+  // Beta testers get full, unmetered access for the duration of the beta.
+  const ideasLimit = isBeta
+    ? Infinity
+    : hasAccess ? planLimits.ideasPerMonth : IDEAS_PER_MONTH
+  const postsLimit = isBeta
+    ? Infinity
+    : hasAccess
+      ? (planLimits.ideasPerMonth === Infinity ? Infinity : planLimits.ideasPerMonth * planLimits.variationsPerIdea)
+      : POSTS_PER_MONTH
 
   const ideasUsed = (capturesRes.count ?? 0) + (createPostRes.count ?? 0)
   const postsGenerated = postsRes.count ?? 0
