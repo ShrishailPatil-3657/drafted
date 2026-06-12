@@ -2,6 +2,7 @@
 
 import { AnimatePresence, motion } from "framer-motion"
 import { useEffect, useRef, useState } from "react"
+import { useSearchParams } from "next/navigation"
 import Image from "next/image"
 import { createClient } from "@/lib/supabase/client"
 import { sendOtp, verifyOtp } from "@/actions/auth"
@@ -312,6 +313,8 @@ export function LoginPage() {
   const [isVerifying, setIsVerifying] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [resendCooldown, setResendCooldown] = useState(0)
+  const searchParams = useSearchParams()
+  const betaToken = searchParams.get("beta") ?? undefined
 
   useEffect(() => {
     if (resendCooldown === 0) return
@@ -337,7 +340,7 @@ export function LoginPage() {
     setIsVerifying(true)
     setStep("loading")
     setError(null)
-    const result = await verifyOtp(email.trim(), code)
+    const result = await verifyOtp(email.trim(), code, betaToken)
     if (result?.error) {
       setError(result.error)
       setIsVerifying(false)
@@ -353,6 +356,9 @@ export function LoginPage() {
   }
 
   const handleGoogleSignIn = async () => {
+    if (betaToken) {
+      document.cookie = `beta_token=${betaToken}; path=/; max-age=600; SameSite=Lax`
+    }
     const supabase = createClient()
     await supabase.auth.signInWithOAuth({
       provider: "google",
