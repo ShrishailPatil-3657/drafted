@@ -14,6 +14,114 @@ export type Database = {
   }
   public: {
     Tables: {
+      beta_applications: {
+        Row: {
+          applied_at: string
+          email: string
+          id: string
+          name: string
+          reason: string | null
+          status: string
+        }
+        Insert: {
+          applied_at?: string
+          email: string
+          id?: string
+          name: string
+          reason?: string | null
+          status?: string
+        }
+        Update: {
+          applied_at?: string
+          email?: string
+          id?: string
+          name?: string
+          reason?: string | null
+          status?: string
+        }
+        Relationships: []
+      }
+      beta_events: {
+        Row: {
+          created_at: string
+          event_type: string
+          id: string
+          metadata: Json | null
+          user_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          event_type: string
+          id?: string
+          metadata?: Json | null
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          event_type?: string
+          id?: string
+          metadata?: Json | null
+          user_id?: string | null
+        }
+        Relationships: []
+      }
+      beta_feedback: {
+        Row: {
+          frustrating: string | null
+          id: string
+          missing_feature: string | null
+          most_valuable: string
+          pay_likelihood: number
+          rating: number
+          submitted_at: string
+          user_id: string
+        }
+        Insert: {
+          frustrating?: string | null
+          id?: string
+          missing_feature?: string | null
+          most_valuable: string
+          pay_likelihood: number
+          rating: number
+          submitted_at?: string
+          user_id: string
+        }
+        Update: {
+          frustrating?: string | null
+          id?: string
+          missing_feature?: string | null
+          most_valuable?: string
+          pay_likelihood?: number
+          rating?: number
+          submitted_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      beta_invites: {
+        Row: {
+          created_at: string
+          email: string | null
+          id: string
+          token: string
+          used_at: string | null
+        }
+        Insert: {
+          created_at?: string
+          email?: string | null
+          id?: string
+          token?: string
+          used_at?: string | null
+        }
+        Update: {
+          created_at?: string
+          email?: string | null
+          id?: string
+          token?: string
+          used_at?: string | null
+        }
+        Relationships: []
+      }
       captures: {
         Row: {
           created_at: string
@@ -338,38 +446,56 @@ export type Database = {
       }
       subscriptions: {
         Row: {
+          ab_cohort: string | null
+          billing_cycle: string | null
           created_at: string | null
           current_period_end: string | null
           id: string
+          is_beta: boolean
+          lemonsqueezy_customer_id: string | null
+          lemonsqueezy_subscription_id: string | null
           plan: string | null
           status: string
           stripe_customer_id: string | null
           stripe_subscription_id: string | null
           trial_end: string | null
+          trial_ends_at: string | null
           updated_at: string | null
           user_id: string
         }
         Insert: {
+          ab_cohort?: string | null
+          billing_cycle?: string | null
           created_at?: string | null
           current_period_end?: string | null
           id?: string
+          is_beta?: boolean
+          lemonsqueezy_customer_id?: string | null
+          lemonsqueezy_subscription_id?: string | null
           plan?: string | null
           status?: string
           stripe_customer_id?: string | null
           stripe_subscription_id?: string | null
           trial_end?: string | null
+          trial_ends_at?: string | null
           updated_at?: string | null
           user_id: string
         }
         Update: {
+          ab_cohort?: string | null
+          billing_cycle?: string | null
           created_at?: string | null
           current_period_end?: string | null
           id?: string
+          is_beta?: boolean
+          lemonsqueezy_customer_id?: string | null
+          lemonsqueezy_subscription_id?: string | null
           plan?: string | null
           status?: string
           stripe_customer_id?: string | null
           stripe_subscription_id?: string | null
           trial_end?: string | null
+          trial_ends_at?: string | null
           updated_at?: string | null
           user_id?: string
         }
