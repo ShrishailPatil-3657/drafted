@@ -1,5 +1,6 @@
 import { createGroq } from '@ai-sdk/groq'
 import { generateText, streamText } from 'ai'
+
 import type {
   VoiceAnswers,
   GeneratedVoiceProfile,
@@ -763,15 +764,18 @@ export async function generatePostVariationsWithMemory(input: {
         }\nApply the requested changes to all 3 new drafts.`
       : ''
 
-  const prompt = `Write 3 distinctly different LinkedIn posts about this idea. Each must use a completely different hook — different first word, different structure, different angle — so the founder can choose the one that sounds most like them.
+  const prompt = `Write 3 distinctly different LinkedIn posts about this idea. Each must use a completely different hook — different first word, different structure, different angle.
 
 Angle: ${input.angleOverride ?? angleInstruction(input.angle)}
 Their idea: ${input.rawThought}${detail}${revision}
 
 Requirements for the 3 drafts:
-- Draft 1: open with the outcome or the end state — drop the reader into the result first
-- Draft 2: open with the specific moment or decision — the before/after, the turn
-- Draft 3: open with the tension or the counterintuitive truth — the thing that makes people stop scrolling
+
+- Draft 1 (VOICE-LOCKED): Must sound unmistakably like this specific founder — 8-9/10 voice match. Open with the outcome or end state. Use their exact sentence rhythm, word choices, and tone. A reader who knows this founder should immediately recognize it as theirs.
+
+- Draft 2 (VOICE-LOCKED): Must sound unmistakably like this specific founder — 8-9/10 voice match. Open with the specific moment or decision — the before/after, the turn. Same instruction: recognizably their voice, not generic LinkedIn.
+
+- Draft 3 (EXPERIMENT): Take more creative liberty with structure and style while keeping the founder's core idea and beliefs. This draft can be 5-7/10 voice match — try a different rhythm, hook style, or structure they haven't used before. Open with the tension or counterintuitive truth.
 
 None of the three posts should open with the same first word or use the same sentence structure in the hook.
 
@@ -872,6 +876,90 @@ Rate 1-10 how much this sounds like this specific founder (not just good LinkedI
     return isNaN(score) ? 7 : Math.min(10, Math.max(1, score))
   } catch {
     return 7
+  }
+}
+
+/**
+ * Extract recurring themes (topics the founder keeps writing about) and signature phrases
+ * (short expressions unique to this founder) from a single raw thought.
+ * Designed to be called on every thought so the data accumulates over time.
+ */
+export async function extractThemesAndPhrases(
+  rawThought: string,
+  existingThemes: string[]
+): Promise<{ themes: string[]; phrases: Record<string, number> }> {
+  const fallback = { themes: [], phrases: {} }
+  try {
+    const { text } = await generateText({
+      model: groq(MODEL),
+      system:
+        "You are building a founder's content fingerprint from their writing. Return valid JSON only — no markdown, no commentary.",
+      prompt: `Analyze this founder's thought and extract:
+
+1. "themes": 1–3 short topic keywords that this thought falls under (e.g. "IELTS pricing", "student anxiety", "AI education", "market gaps"). These should be reusable labels that other thoughts might also share. Avoid overly specific phrases — pick the recurring category, not the one-off detail. Existing themes already captured (avoid exact duplicates but can add related ones): [${existingThemes.join(', ') || 'none yet'}]
+
+2. "phrases": signature expressions from this specific founder's vocabulary — short (2–6 words) patterns that feel distinctly theirs, not generic LinkedIn speak. These are the phrases that, if you read them, you'd know it's this founder. Score each one 1 (appeared once) since we track cumulative counts across thoughts.
+
+Thought: ${rawThought}
+
+Return JSON: {"themes": ["...", "..."], "phrases": {"phrase": 1, ...}}
+Return {} for phrases if none are distinct enough. Aim for quality over quantity.`,
+    })
+    const parsed = safeParseJSON<{ themes?: string[]; phrases?: Record<string, number> }>(text, {})
+    return {
+      themes: Array.isArray(parsed.themes) ? parsed.themes.slice(0, 4).map((t) => t.trim()).filter(Boolean) : [],
+      phrases: parsed.phrases && typeof parsed.phrases === 'object' ? parsed.phrases : {},
+    }
+  } catch {
+    return fallback
+  }
+}
+
+/**
+ * Scan a raw thought for milestone story vault entries (first_customer, first_hire, etc.).
+ * Only extracts fields that are currently null — never overwrites existing entries.
+ */
+export async function extractStoryVaultUpdates(
+  rawThought: string,
+  existing: FounderMemory['story_vault']
+): Promise<Partial<FounderMemory['story_vault']>> {
+  const nullFields = (Object.keys(existing) as Array<keyof FounderMemory['story_vault']>).filter(
+    (k) => existing[k] === null
+  )
+  if (nullFields.length === 0) return {}
+
+  try {
+    const { text } = await generateText({
+      model: groq(MODEL),
+      system:
+        "You are extracting milestone moments from a founder's writing. Return valid JSON only — no markdown, no commentary.",
+      prompt: `Scan this founder thought for any of these milestone moments and extract them as 1–2 sentence summaries.
+
+Definitions:
+- first_customer: getting their very first paying customer
+- first_hire: making their first hire
+- biggest_mistake: a major mistake or failure they describe
+- pivot_moment: a significant pivot or change in direction
+
+Only extract a field if it is clearly and specifically mentioned. If not present, omit the field entirely.
+
+Fields to look for: ${nullFields.join(', ')}
+
+Thought: ${rawThought}
+
+Return JSON with only the fields that are clearly present (e.g. {"first_customer": "Got first paying customer via I-20 Fever consultancy."}). Return {} if nothing matches.`,
+    })
+    const parsed = safeParseJSON<Partial<FounderMemory['story_vault']>>(text, {})
+    const result: Partial<FounderMemory['story_vault']> = {}
+    for (const field of nullFields) {
+      const val = parsed[field]
+      if (val && typeof val === 'string' && val.trim()) {
+        result[field] = val.trim()
+      }
+    }
+    return result
+  } catch {
+    return {}
   }
 }
 
@@ -979,7 +1067,10 @@ export function buildVoiceSystemPromptV2(
     }
   }
 
-  if (!injections.length) return base
+  injections.push(
+    '\nVoice fidelity priority: two of the three drafts must be immediately recognizable as this specific founder — not polished LinkedIn writing, not generic founder content, specifically THEM. The third draft may experiment with style.'
+  )
+
   return base + '\n' + injections.join('\n')
 }
 
