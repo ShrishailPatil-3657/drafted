@@ -17,6 +17,8 @@ import {
   extractBeliefs,
   extractEmotion,
   extractTension,
+  extractStoryVaultUpdates,
+  extractThemesAndPhrases,
   runVoiceAgent,
   measureSpecificity,
   detectAIFluff,
@@ -200,15 +202,32 @@ export async function generateVariations(input: {
 
     const variationsWithFooter = variations.map((v) => appendFooter(v, postFooter))
 
-    // Fire-and-forget: update voice metrics + beliefs from this thought
+    // Fire-and-forget: update voice metrics + beliefs + story vault from this thought
     const userId = user.id
+    const memoryVault = founderMemory?.story_vault ?? {
+      first_customer: null,
+      first_hire: null,
+      biggest_mistake: null,
+      pivot_moment: null,
+    }
+    const existingThemes = founderMemory?.recurring_themes ?? []
     after(async () => {
-      const [voiceMetrics] = await Promise.all([
+      const [voiceMetrics, storyVaultUpdates, themesAndPhrases] = await Promise.all([
         runVoiceAgent(input.idea, preGenContext, null),
+        extractStoryVaultUpdates(input.idea, memoryVault),
+        extractThemesAndPhrases(input.idea, existingThemes),
       ])
       await Promise.all([
         upsertVoiceMetrics(voiceMetrics),
-        upsertFounderMemory({ beliefs: beliefs.beliefs, anti_beliefs: beliefs.anti_beliefs }),
+        upsertFounderMemory({
+          beliefs: beliefs.beliefs,
+          anti_beliefs: beliefs.anti_beliefs,
+          recurring_themes: themesAndPhrases.themes,
+          founder_dictionary: themesAndPhrases.phrases,
+          ...(Object.keys(storyVaultUpdates).length > 0 && {
+            story_vault: { ...memoryVault, ...storyVaultUpdates },
+          }),
+        }),
       ])
     })
 
@@ -272,8 +291,17 @@ async function runCaptureGeneration(
       voice_signals: [],
     }
 
-    // Voice agent update + belief merge (fire-and-forget — runs concurrently)
+    // Voice agent update + belief/story vault/theme extraction (runs concurrently with generation)
+    const currentVault = founderMemory?.story_vault ?? {
+      first_customer: null,
+      first_hire: null,
+      biggest_mistake: null,
+      pivot_moment: null,
+    }
+    const existingThemes = founderMemory?.recurring_themes ?? []
     const voiceMetricsPromise = runVoiceAgent(rawText, preGenContext, null)
+    const storyVaultPromise = extractStoryVaultUpdates(rawText, currentVault)
+    const themesAndPhrasesPromise = extractThemesAndPhrases(rawText, existingThemes)
 
     // Generate 3 distinct posts using V1 pipeline
     const ANGLES = ['story', 'lesson', 'hot_take'] as const
@@ -321,6 +349,26 @@ async function runCaptureGeneration(
       .select('id')
     if (insErr) throw insErr
 
+    // Invalidate the dashboard cache so the sidebar review badge updates immediately
+    revalidatePath('/dashboard')
+    revalidatePath('/dashboard/posts')
+
+    // Track beta event if user is a beta tester
+    if (insertedPosts?.length) {
+      const { data: sub } = await admin
+        .from('subscriptions')
+        .select('is_beta')
+        .eq('user_id', userId)
+        .maybeSingle()
+      if (sub?.is_beta) {
+        const { trackBetaEvent } = await import('@/actions/beta')
+        trackBetaEvent(userId, 'post_generated', {
+          post_ids: insertedPosts.map((r) => r.id),
+          count: insertedPosts.length,
+        }).catch(() => {})
+      }
+    }
+
     // Save post_analytics rows with specificity scores
     if (insertedPosts) {
       await Promise.all(
@@ -336,16 +384,26 @@ async function runCaptureGeneration(
     }
 
     // Update voice metrics + memory async after capture completes
-    const voiceMetrics = await voiceMetricsPromise
+    const [voiceMetrics, storyVaultUpdates, themesAndPhrases] = await Promise.all([
+      voiceMetricsPromise,
+      storyVaultPromise,
+      themesAndPhrasesPromise,
+    ])
+
+    // Deduplicate accumulated themes
+    const mergedThemes = dedupe([...(founderMemory?.recurring_themes ?? []), ...themesAndPhrases.themes])
+    // Merge dictionary counts
+    const mergedDictionary = mergeDictionary(founderMemory?.founder_dictionary ?? {}, themesAndPhrases.phrases)
+
     await Promise.all([
       admin.from('voice_profiles').update({ ...voiceMetrics, updated_at: new Date().toISOString() }).eq('user_id', userId),
       admin.from('founder_memory').upsert({
         user_id: userId,
-        beliefs: [...(founderMemory?.beliefs ?? []), ...beliefs.beliefs.filter((b) => !(founderMemory?.beliefs ?? []).includes(b))],
-        anti_beliefs: [...(founderMemory?.anti_beliefs ?? []), ...beliefs.anti_beliefs.filter((b) => !(founderMemory?.anti_beliefs ?? []).includes(b))],
-        recurring_themes: founderMemory?.recurring_themes ?? [],
-        story_vault: founderMemory?.story_vault ?? { first_customer: null, first_hire: null, biggest_mistake: null, pivot_moment: null },
-        founder_dictionary: founderMemory?.founder_dictionary ?? {},
+        beliefs: dedupe([...(founderMemory?.beliefs ?? []), ...beliefs.beliefs]),
+        anti_beliefs: dedupe([...(founderMemory?.anti_beliefs ?? []), ...beliefs.anti_beliefs]),
+        recurring_themes: mergedThemes,
+        story_vault: { ...currentVault, ...storyVaultUpdates },
+        founder_dictionary: mergedDictionary,
         founder_type: founderMemory?.founder_type ?? null,
         updated_at: new Date().toISOString(),
       }, { onConflict: 'user_id' }),
@@ -1015,6 +1073,23 @@ export async function ratePost(input: {
 
   revalidatePath('/dashboard')
   return { success: true }
+}
+
+// ─── Helpers (private) ────────────────────────────────────────────────────────
+
+function dedupe(arr: string[]): string[] {
+  return [...new Set(arr.map((s) => s.trim()).filter(Boolean))]
+}
+
+function mergeDictionary(
+  a: Record<string, number>,
+  b: Record<string, number>
+): Record<string, number> {
+  const result = { ...a }
+  for (const [phrase, count] of Object.entries(b)) {
+    result[phrase] = (result[phrase] ?? 0) + count
+  }
+  return result
 }
 
 export async function deletePost(input: { id: string }): Promise<ActionResult> {
