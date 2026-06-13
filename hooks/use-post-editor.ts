@@ -22,6 +22,7 @@ type FollowupState = {
   setAnswer: (i: number, v: string) => void
   loading: boolean
   load: () => void
+  apply: () => void
   reset: () => void
 }
 
@@ -195,6 +196,7 @@ export function usePostEditor(opts: {
     setAnswer,
     loading: followupLoading,
     load: loadFollowup,
+    apply: applyFollowup,
     reset: resetFollowup,
   }
 
