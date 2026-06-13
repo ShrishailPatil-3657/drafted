@@ -29,18 +29,18 @@ export function Step1AudienceGoal({ value, onChange }: Props) {
   return (
     <div className="space-y-7">
       <div>
-        <p className="text-xs text-zinc-400 uppercase tracking-[0.08em] mb-1">Your audience & goal</p>
-        <h2 className="font-display text-[1.75rem] font-semibold text-zinc-900 tracking-tight leading-[1.2]">
+        <p className="text-xs text-zinc-400 dark:text-zinc-500 uppercase tracking-[0.08em] mb-1">Your audience & goal</p>
+        <h2 className="font-display text-[1.75rem] font-semibold text-zinc-900 dark:text-zinc-50 tracking-tight leading-[1.2]">
           Who are you writing for, and what do you want?
         </h2>
-        <p className="text-zinc-500 text-base leading-relaxed mt-2">
+        <p className="text-zinc-500 dark:text-zinc-400 text-base leading-relaxed mt-2">
           Select what applies. You can update this any time.
         </p>
       </div>
 
       <div className="space-y-5">
         <div className="space-y-2">
-          <p className="text-sm font-medium text-zinc-700">Who are you writing for?</p>
+          <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">Who are you writing for?</p>
           <PillSelector
             options={AUDIENCE_OPTIONS}
             selected={value.audience ?? []}
@@ -51,7 +51,7 @@ export function Step1AudienceGoal({ value, onChange }: Props) {
         </div>
 
         <div className="space-y-2">
-          <p className="text-sm font-medium text-zinc-700">What do you want LinkedIn to do for you?</p>
+          <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">What do you want LinkedIn to do for you?</p>
           <PillSelector
             options={GOAL_OPTIONS}
             selected={value.goal ? [value.goal] : []}

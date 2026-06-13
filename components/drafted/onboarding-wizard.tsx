@@ -332,7 +332,7 @@ export function OnboardingWizard({ initialName }: Props) {
   }
 
   return (
-    <div className="min-h-screen bg-[#e8e8e8] flex items-center justify-center p-6 lg:p-10">
+    <div className="min-h-screen bg-[#e8e8e8] dark:bg-[#0a0a0b] flex items-center justify-center p-6 lg:p-10">
       <AnimatePresence mode="wait">
         {isFinishing ? (
           <motion.div
@@ -349,10 +349,10 @@ export function OnboardingWizard({ initialName }: Props) {
             key="card"
             exit={{ opacity: 0, scale: 0.96, y: -10 }}
             transition={{ duration: 0.35, ease: expoOut }}
-            className="w-full max-w-240 rounded-[28px] overflow-hidden flex min-h-145 shadow-[0_24px_80px_rgba(0,0,0,0.14),0_8px_24px_rgba(0,0,0,0.08)]"
+            className="w-full max-w-240 rounded-[28px] overflow-hidden flex min-h-145 shadow-[0_24px_80px_rgba(0,0,0,0.14),0_8px_24px_rgba(0,0,0,0.08)] dark:shadow-[0_24px_80px_rgba(0,0,0,0.5)] dark:ring-1 dark:ring-white/10"
           >
             {/* Left panel — white */}
-            <div className="flex-1 min-w-0 bg-white flex flex-col px-10 py-10 lg:px-12 lg:py-12">
+            <div className="flex-1 min-w-0 bg-white dark:bg-zinc-900 flex flex-col px-10 py-10 lg:px-12 lg:py-12">
               <WizardProgressBar currentStep={currentStep} totalSteps={TOTAL_STEPS} />
 
               <div className="flex-1 flex flex-col justify-center mt-8 max-w-100">
@@ -413,7 +413,7 @@ export function OnboardingWizard({ initialName }: Props) {
                     onClick={handleBack}
                     whileTap={{ scale: 0.94 }}
                     transition={{ duration: 0.1 }}
-                    className="text-sm text-zinc-400 hover:text-zinc-700 transition-colors"
+                    className="text-sm text-zinc-400 hover:text-zinc-700 dark:text-zinc-500 dark:hover:text-zinc-200 transition-colors"
                   >
                     ← Back
                   </motion.button>
@@ -434,7 +434,7 @@ export function OnboardingWizard({ initialName }: Props) {
                     animate={{ opacity: canProceed() && !isSaving ? 1 : 0.4 }}
                     whileTap={canProceed() && !isSaving ? { scale: 0.97 } : {}}
                     transition={{ opacity: { duration: 0.2, ease: quartOut }, scale: { duration: 0.1 } }}
-                    className="px-7 py-2.5 bg-zinc-900 text-white text-sm font-medium rounded-full hover:bg-zinc-800 transition-colors disabled:cursor-not-allowed"
+                    className="px-7 py-2.5 bg-zinc-900 text-white dark:bg-zinc-50 dark:text-zinc-900 dark:hover:bg-zinc-200 text-sm font-medium rounded-full hover:bg-zinc-800 transition-colors disabled:cursor-not-allowed"
                   >
                     {isLastStep
                       ? isSaving

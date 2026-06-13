@@ -47,11 +47,11 @@ export function Step8PastePosts({ value, onChange }: Props) {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-xs text-zinc-400 uppercase tracking-[0.08em] mb-1">Your writing & preferences</p>
-        <h2 className="font-display text-[1.75rem] font-semibold text-zinc-900 tracking-tight leading-[1.2]">
+        <p className="text-xs text-zinc-400 dark:text-zinc-500 uppercase tracking-[0.08em] mb-1">Your writing & preferences</p>
+        <h2 className="font-display text-[1.75rem] font-semibold text-zinc-900 dark:text-zinc-50 tracking-tight leading-[1.2]">
           Share examples of your writing.
         </h2>
-        <p className="text-zinc-500 text-base leading-relaxed mt-2">
+        <p className="text-zinc-500 dark:text-zinc-400 text-base leading-relaxed mt-2">
           Good ones, bad ones — doesn&rsquo;t matter. We&rsquo;re reading your voice, not grading your content.
         </p>
       </div>
@@ -71,7 +71,7 @@ export function Step8PastePosts({ value, onChange }: Props) {
                 onChange={(e) => updatePost(i, e.target.value)}
                 rows={4}
                 placeholder={`Post ${i + 1}…`}
-                className="w-full px-4 py-3 text-sm border border-zinc-200 rounded-xl bg-white text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:border-zinc-400 transition-colors resize-none leading-relaxed"
+                className="w-full px-4 py-3 text-sm border border-zinc-200 rounded-xl bg-white text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-800/60 dark:text-zinc-50 dark:placeholder:text-zinc-500 dark:focus:border-zinc-500 transition-colors resize-none leading-relaxed"
               />
             </motion.div>
           ))}
@@ -80,7 +80,7 @@ export function Step8PastePosts({ value, onChange }: Props) {
           <button
             type="button"
             onClick={addPost}
-            className="text-sm text-zinc-500 hover:text-zinc-900 transition-colors flex items-center gap-1.5"
+            className="text-sm text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 transition-colors flex items-center gap-1.5"
           >
             <span className="text-base leading-none">+</span> Add another post
           </button>
@@ -88,9 +88,9 @@ export function Step8PastePosts({ value, onChange }: Props) {
       </div>
 
       <div className="space-y-2">
-        <p className="text-sm font-medium text-zinc-700">
+        <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
           Preferred post length{' '}
-          <span className="text-zinc-400 font-normal">(optional)</span>
+          <span className="text-zinc-400 dark:text-zinc-500 font-normal">(optional)</span>
         </p>
         <PillSelector
           options={LENGTH_OPTIONS}
