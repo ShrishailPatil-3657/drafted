@@ -6,6 +6,7 @@ import { NewPostModal } from "@/components/drafted/posts/new-post-modal"
 import { angleLabel } from "@/lib/create/angles"
 import { STATUS_BADGE, timeAgo, formatScheduled } from "@/lib/posts/format"
 import { MessageSquareIcon } from "lucide-react"
+import type { PostMention } from "@/actions/posts"
 
 type PostRow = {
   id: string
@@ -17,6 +18,9 @@ type PostRow = {
   scheduled_for: string | null
   published_at: string | null
   linkedin_post_urn: string | null
+  media_url: string | null
+  media_type: string | null
+  mentions: PostMention[] | null
   created_at: string
   updated_at: string
   recognition_score: number | null
@@ -256,6 +260,7 @@ export function PostsLibrary({
             flex flex-col bg-background overflow-hidden
           `}>
             <PostSlidePanel
+              key={selectedPost.id}
               post={selectedPost}
               linkedinConnected={linkedinConnected}
               userProfile={userProfile}

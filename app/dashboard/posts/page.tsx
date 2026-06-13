@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation"
+import type { PostMention } from "@/actions/posts"
 import { createClient } from "@/lib/supabase/server"
 import { getLinkedInConnection } from "@/lib/linkedin/connection"
 import { PostsLibrary } from "@/components/drafted/posts/posts-library"
@@ -21,7 +22,7 @@ export default async function PostsPage({
     supabase
       .from("posts")
       .select(
-        "id, content, status, angle, source_idea, capture_id, scheduled_for, published_at, linkedin_post_urn, created_at, updated_at"
+        "id, content, status, angle, source_idea, capture_id, scheduled_for, published_at, linkedin_post_urn, media_url, media_type, mentions, created_at, updated_at"
       )
       .eq("user_id", user.id)
       .order("updated_at", { ascending: false }),
@@ -41,6 +42,7 @@ export default async function PostsPage({
   const scoreByPost = new Map((analytics ?? []).map((a) => [a.post_id, a.recognition_score]))
   const postsWithScore = (posts ?? []).map((p) => ({
     ...p,
+    mentions: (p.mentions as PostMention[] | null) ?? null,
     recognition_score: scoreByPost.get(p.id) ?? null,
   }))
 
