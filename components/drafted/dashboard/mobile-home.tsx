@@ -44,8 +44,9 @@ export function MobileHome({
 
   const recording = voice.status === "recording"
   const transcribing = voice.status === "transcribing"
+  const betaEnded = usage?.betaExpired ?? false
   const ideasLeft = usage && !usage.hasAccess ? Math.max(0, usage.ideasLimit - usage.ideasUsed) : null
-  const isBlocked = ideasLeft !== null && ideasLeft === 0
+  const isBlocked = betaEnded || (ideasLeft !== null && ideasLeft === 0)
 
   async function submit() {
     const raw = text.trim()
@@ -79,9 +80,11 @@ export function MobileHome({
         )}
       </div>
       <p className="mt-1 text-sm text-muted-foreground">
-        {isBlocked
-          ? "You've used all 30 ideas this month. Resets on the 1st."
-          : "Drop a raw thought. I'll draft posts in your voice."}
+        {betaEnded
+          ? "Your beta has ended. Your work is saved — subscribe to keep posting."
+          : isBlocked
+            ? "You've used all 30 ideas this month. Resets on the 1st."
+            : "Drop a raw thought. I'll draft posts in your voice."}
       </p>
 
       {/* Mic hero */}
@@ -92,14 +95,16 @@ export function MobileHome({
               <Mic className="size-9 text-zinc-600" />
             </div>
             <div>
-              <p className="text-base font-semibold">30 ideas used</p>
-              <p className="mt-1 text-sm text-muted-foreground">Resets on the 1st</p>
+              <p className="text-base font-semibold">{betaEnded ? "Beta ended" : "30 ideas used"}</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {betaEnded ? "Your work is saved" : "Resets on the 1st"}
+              </p>
             </div>
             <Link
               href="/pricing"
               className="rounded-full bg-zinc-50 px-5 py-2 text-sm font-semibold text-zinc-950 active:scale-95"
             >
-              Upgrade for unlimited
+              {betaEnded ? "Subscribe to continue" : "Upgrade for unlimited"}
             </Link>
           </div>
         ) : done ? (

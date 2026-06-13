@@ -17,7 +17,7 @@ export default async function PostsPage({
   } = await supabase.auth.getUser()
   if (!user) redirect("/login")
 
-  const [{ data: posts }, { data: captures }, linkedin, { data: profile }, { data: voice }] = await Promise.all([
+  const [{ data: posts }, { data: captures }, linkedin, { data: profile }, { data: voice }, { data: analytics }] = await Promise.all([
     supabase
       .from("posts")
       .select(
@@ -33,7 +33,16 @@ export default async function PostsPage({
     getLinkedInConnection(user.id),
     supabase.from("profiles").select("full_name, avatar_url").eq("id", user.id).single(),
     supabase.from("voice_profiles").select("answers").eq("user_id", user.id).maybeSingle(),
+    supabase.from("post_analytics").select("post_id, recognition_score").eq("user_id", user.id),
   ])
+
+  // Merge the real, stored voice score onto each post (the create flow and the
+  // background generator both write post_analytics.recognition_score).
+  const scoreByPost = new Map((analytics ?? []).map((a) => [a.post_id, a.recognition_score]))
+  const postsWithScore = (posts ?? []).map((p) => ({
+    ...p,
+    recognition_score: scoreByPost.get(p.id) ?? null,
+  }))
 
   const answers = voice?.answers as Record<string, Record<string, string>> | null
   const role = answers?.step0?.role ?? ""
@@ -54,7 +63,7 @@ export default async function PostsPage({
       </header>
 
       <PostsLibrary
-        posts={posts ?? []}
+        posts={postsWithScore}
         captures={captures ?? []}
         linkedinConnected={linkedin.connected && !linkedin.expired}
         initialTab={tab ?? "all"}

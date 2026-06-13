@@ -48,7 +48,10 @@ export default async function SettingsPage() {
     rawCycle === '6month' || rawCycle === 'yearly' ? rawCycle : 'monthly'
   const rawCohort = sub?.ab_cohort
   const cohort: AbCohort = rawCohort === 'a' ? 'a' : 'b'
-  const isBeta = sub?.is_beta ?? false
+  // Show beta UI only while beta is actually active. An expired beta tester
+  // falls through to the free-plan view with an upgrade CTA (their flag is still
+  // is_beta=true until they subscribe, but access has ended).
+  const isBeta = usage.betaActive
   const trialEndsAt = sub?.trial_ends_at ?? null
   const currentPeriodEnd = sub?.current_period_end ?? null
 

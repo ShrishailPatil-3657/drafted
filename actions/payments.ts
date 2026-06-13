@@ -3,6 +3,7 @@
 import { cookies, headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
+import { betaWindowOpen } from '@/lib/usage'
 import {
   PAYWALL_ENABLED,
   FREE_POST_LIMIT,
@@ -20,6 +21,8 @@ export type SubscriptionStatus = {
   abCohort: AbCohort | null
   isPaid: boolean
   isBeta: boolean
+  betaActive: boolean
+  betaExpired: boolean
   hasAccess: boolean
   isOverLimit: boolean
   postsGenerated: number
@@ -66,7 +69,9 @@ export async function getSubscriptionStatus(): Promise<SubscriptionStatus | null
   const postsGenerated = count ?? 0
 
   const isPaid = status === 'active' || status === 'trialing'
-  const hasAccess = isBeta || isPaid
+  const betaActive = isBeta && betaWindowOpen()
+  const betaExpired = isBeta && !betaActive && !isPaid
+  const hasAccess = betaActive || isPaid
 
   const paywallEnabled = PAYWALL_ENABLED
   const isOverLimit = paywallEnabled && !hasAccess && postsGenerated >= FREE_POST_LIMIT
@@ -84,6 +89,8 @@ export async function getSubscriptionStatus(): Promise<SubscriptionStatus | null
     abCohort,
     isPaid,
     isBeta,
+    betaActive,
+    betaExpired,
     hasAccess,
     isOverLimit,
     postsGenerated,

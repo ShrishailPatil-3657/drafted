@@ -3,14 +3,15 @@
 import { useState, useEffect } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { approveBetaApplication, createBetaInvite, getBetaActivityFeed } from "@/actions/beta"
-import type { BetaTester, BetaFeedbackItem, BetaActivityEvent } from "@/actions/beta"
+import type { BetaTester, BetaFeedbackItem, BetaActivityEvent, BetaReportItem } from "@/actions/beta"
 
-type Tab = "testers" | "feedback" | "activity"
+type Tab = "testers" | "reports" | "feedback" | "activity"
 
 type Props = {
   initialTesters: BetaTester[]
   initialFeedback: BetaFeedbackItem[]
   initialActivity: BetaActivityEvent[]
+  initialReports: BetaReportItem[]
   applications: {
     id: string
     name: string
@@ -19,6 +20,12 @@ type Props = {
     status: string
     appliedAt: string
   }[]
+}
+
+function reportBadge(type: string) {
+  if (type === "bug") return { background: "oklch(0.25 0.1 25 / 35%)", color: "oklch(0.72 0.13 25)" }
+  if (type === "feature") return { background: "oklch(0.25 0.08 280 / 35%)", color: "oklch(0.74 0.12 280)" }
+  return { background: "oklch(0.22 0.04 240 / 50%)", color: "oklch(0.64 0.05 240)" }
 }
 
 function timeAgo(iso: string): string {
@@ -50,11 +57,13 @@ export function BetaAdminDashboard({
   initialTesters,
   initialFeedback,
   initialActivity,
+  initialReports,
   applications,
 }: Props) {
   const [tab, setTab] = useState<Tab>("testers")
   const testers = initialTesters
   const feedback = initialFeedback
+  const reports = initialReports
   const [activity, setActivity] = useState(initialActivity)
   const [approving, setApproving] = useState<string | null>(null)
   const [copyMsg, setCopyMsg] = useState("")
@@ -238,7 +247,7 @@ export function BetaAdminDashboard({
           className="flex gap-1 p-1 rounded-xl w-fit"
           style={{ background: "oklch(0.11 0.005 240)" }}
         >
-          {(["testers", "feedback", "activity"] as Tab[]).map((t) => (
+          {(["testers", "reports", "feedback", "activity"] as Tab[]).map((t) => (
             <button
               key={t}
               type="button"
@@ -361,6 +370,64 @@ export function BetaAdminDashboard({
                 )}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {/* Tab: Reports */}
+        {tab === "reports" && (
+          <div className="space-y-3">
+            {reports.length === 0 ? (
+              <p
+                className="text-sm text-center py-12"
+                style={{ color: "oklch(0.38 0.006 240)" }}
+              >
+                No reports yet.
+              </p>
+            ) : (
+              reports.map((r) => {
+                const badge = reportBadge(r.type)
+                return (
+                  <div
+                    key={r.id}
+                    className="rounded-xl p-4 flex gap-4"
+                    style={{
+                      background: "oklch(0.11 0.005 240)",
+                      border: "1px solid oklch(1 0 0 / 8%)",
+                    }}
+                  >
+                    <span
+                      className="shrink-0 px-2.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wide h-fit"
+                      style={badge}
+                    >
+                      {r.type}
+                    </span>
+                    <div className="flex-1 min-w-0 space-y-1">
+                      <p
+                        className="text-sm"
+                        style={{ color: "oklch(0.78 0.006 240)" }}
+                      >
+                        {r.message}
+                      </p>
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="text-xs font-medium"
+                          style={{ color: "oklch(0.55 0.008 240)" }}
+                        >
+                          {r.userName}
+                        </span>
+                        <span style={{ color: "oklch(0.28 0.005 240)" }}>·</span>
+                        <span
+                          className="text-xs"
+                          style={{ color: "oklch(0.38 0.006 240)" }}
+                        >
+                          {timeAgo(r.createdAt)}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                )
+              })
+            )}
           </div>
         )}
 

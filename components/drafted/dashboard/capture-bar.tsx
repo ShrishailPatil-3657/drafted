@@ -38,8 +38,9 @@ export function CaptureBar({
   const recording = voice.status === "recording"
   const transcribing = voice.status === "transcribing"
 
+  const betaEnded = usage?.betaExpired ?? false
   const ideasLeft = usage && !usage.hasAccess ? Math.max(0, usage.ideasLimit - usage.ideasUsed) : null
-  const isBlocked = ideasLeft !== null && ideasLeft === 0
+  const isBlocked = betaEnded || (ideasLeft !== null && ideasLeft === 0)
 
   async function submit(source: "voice" | "text") {
     const raw = text.trim()
@@ -77,16 +78,29 @@ export function CaptureBar({
       >
         <div className="flex items-center justify-between gap-4">
           <div>
-            <p className="text-sm font-semibold text-zinc-200">30 ideas used this month</p>
+            <p className="text-sm font-semibold text-zinc-200">
+              {betaEnded ? "Your beta has ended" : "30 ideas used this month"}
+            </p>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Resets on the 1st.{" "}
-              <Link href="/pricing" className="text-primary underline underline-offset-2">
-                Upgrade for unlimited
-              </Link>
+              {betaEnded ? (
+                <>
+                  Your voice profile &amp; posts are saved.{" "}
+                  <Link href="/pricing" className="text-primary underline underline-offset-2">
+                    Subscribe to keep posting
+                  </Link>
+                </>
+              ) : (
+                <>
+                  Resets on the 1st.{" "}
+                  <Link href="/pricing" className="text-primary underline underline-offset-2">
+                    Upgrade for unlimited
+                  </Link>
+                </>
+              )}
             </p>
           </div>
           <div className="shrink-0 rounded-full border border-border/60 px-3 py-1 text-xs font-medium text-muted-foreground">
-            0 left
+            {betaEnded ? "Beta ended" : "0 left"}
           </div>
         </div>
       </motion.section>

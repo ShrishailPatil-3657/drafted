@@ -28,7 +28,7 @@ import {
 } from '@/lib/ai/client'
 import { getFounderMemory, upsertFounderMemory, upsertVoiceMetrics, savePostAnalytics } from '@/actions/memory'
 import type { FounderMemory, PreGenerationContext } from '@/types/voice'
-import { getMonthlyUsage, isAtIdeaLimit, isAtPostLimit } from '@/lib/usage'
+import { getMonthlyUsage, isAtIdeaLimit, isAtPostLimit, BETA_ENDED_MESSAGE } from '@/lib/usage'
 import { getLinkedInToken } from '@/lib/linkedin/connection'
 import { publishStoredPost } from '@/lib/linkedin/publish-post'
 import { searchEntities, LinkedInAccessError, type EntityCandidate } from '@/lib/linkedin/search'
@@ -152,6 +152,9 @@ export async function generateVariations(input: {
   const { supabase, user } = await authed()
   if (!user) return { success: false, error: 'Not authenticated' }
   if (!input.idea.trim()) return { success: false, error: 'Tell me your idea first.' }
+
+  const usage = await getMonthlyUsage(supabase, user.id)
+  if (usage.betaExpired) return { success: false, error: BETA_ENDED_MESSAGE }
 
   try {
     // Load voice profile, memory, and example posts in parallel with Layer 1 extraction
@@ -322,14 +325,18 @@ async function runCaptureGeneration(
     const rawPosts = [post1, post2, post3].filter((p): p is NonNullable<typeof p> => Boolean(p?.content.trim()))
     if (rawPosts.length === 0) throw new Error('generation returned no posts')
 
-    // Specificity + fluff detection in parallel for all posts
+    // Specificity + fluff detection in parallel for all posts, then score the
+    // final content for voice recognition so every post carries a real score
+    // from birth (read back verbatim on the Posts page — no proxy).
     const cleanedPosts = await Promise.all(
       rawPosts.map(async (p) => {
         const [specificity, fluff] = await Promise.all([
           measureSpecificity(rawText, p.content),
           detectAIFluff(p.content),
         ])
-        return { ...p, content: appendFooter(fluff.clean, postFooter), specificity }
+        const content = appendFooter(fluff.clean, postFooter)
+        const recognition = await scoreFounderRecognition(content, profile, founderMemory)
+        return { ...p, content, specificity, recognition }
       })
     )
 
@@ -376,6 +383,7 @@ async function runCaptureGeneration(
           admin.from('post_analytics').insert({
             post_id: row.id,
             user_id: userId,
+            recognition_score: cleanedPosts[i]?.recognition ?? null,
             specificity_survival: cleanedPosts[i]?.specificity ?? null,
             original_draft: cleanedPosts[i]?.content ?? null,
           })
@@ -436,6 +444,7 @@ export async function createCapture(input: {
   if (!rawText) return { success: false, error: 'Tell me your thought first.' }
 
   const usage = await getMonthlyUsage(supabase, user.id)
+  if (usage.betaExpired) return { success: false, error: BETA_ENDED_MESSAGE }
   if (isAtIdeaLimit(usage)) {
     return {
       success: false,
@@ -475,6 +484,9 @@ export async function generateFromCapture(input: {
 }): Promise<ActionResult> {
   const { supabase, user } = await authed()
   if (!user) return { success: false, error: 'Not authenticated' }
+
+  const usage = await getMonthlyUsage(supabase, user.id)
+  if (usage.betaExpired) return { success: false, error: BETA_ENDED_MESSAGE }
 
   const { data: capture, error } = await supabase
     .from('captures')
@@ -658,9 +670,10 @@ export async function saveDraft(input: {
   if (input.mediaType !== undefined) fields.media_type = input.mediaType
   if (input.mentions !== undefined) fields.mentions = (input.mentions ?? null) as Json
 
-  // For new posts only, enforce the monthly idea limit.
+  // For new posts only, enforce beta-expiry + the monthly idea limit.
   if (!input.id) {
     const usage = await getMonthlyUsage(supabase, user.id)
+    if (usage.betaExpired) return { success: false, error: BETA_ENDED_MESSAGE }
     if (isAtIdeaLimit(usage)) {
       return {
         success: false,
@@ -710,6 +723,9 @@ export async function schedulePost(input: {
   if (new Date(input.scheduledFor).getTime() <= Date.now()) {
     return { success: false, error: 'Pick a time in the future.' }
   }
+
+  const usage = await getMonthlyUsage(supabase, user.id)
+  if (usage.betaExpired) return { success: false, error: BETA_ENDED_MESSAGE }
 
   const { data, error } = await supabase
     .from('posts')
@@ -841,6 +857,9 @@ export async function publishPost(input: {
 }): Promise<ActionResult<{ urn: string }>> {
   const { supabase, user } = await authed()
   if (!user) return { success: false, error: 'Not authenticated' }
+
+  const usage = await getMonthlyUsage(supabase, user.id)
+  if (usage.betaExpired) return { success: false, error: BETA_ENDED_MESSAGE }
 
   // Fetch original content to compute edit diff before publishing
   const { data: postData } = await supabase

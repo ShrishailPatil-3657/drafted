@@ -3,15 +3,17 @@ import {
   getBetaFeedback,
   getBetaActivityFeed,
   getBetaApplications,
+  getBetaReports,
 } from "@/actions/beta"
 import { BetaAdminDashboard } from "@/components/drafted/admin/beta-admin-dashboard"
 
 export default async function AdminBetaPage() {
-  const [testers, feedbackItems, activity, applications] = await Promise.all([
+  const [testers, feedbackItems, activity, applications, reports] = await Promise.all([
     getBetaTesters(),
     getBetaFeedback(),
     getBetaActivityFeed(),
     getBetaApplications(),
+    getBetaReports(),
   ])
 
   return (
@@ -20,6 +22,7 @@ export default async function AdminBetaPage() {
       initialFeedback={feedbackItems}
       initialActivity={activity}
       applications={applications}
+      initialReports={reports}
     />
   )
 }

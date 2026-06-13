@@ -6,6 +6,10 @@ import { PLAN_LIMITS, type Plan } from '@/lib/payments/client'
 export const IDEAS_PER_MONTH = 3
 export const POSTS_PER_MONTH = 9 // 3 ideas × 3 variations
 
+// Shown when a beta tester's window has closed and they haven't subscribed.
+export const BETA_ENDED_MESSAGE =
+  'Your beta access has ended. Subscribe to keep posting — your voice profile and posts are saved.'
+
 export type MonthlyUsage = {
   ideasUsed: number
   postsGenerated: number
@@ -13,10 +17,27 @@ export type MonthlyUsage = {
   postsLimit: number
   isPaid: boolean
   isBeta: boolean
+  /** Beta flag AND the global beta window is still open. */
+  betaActive: boolean
+  /** Beta tester whose window has closed and who hasn't subscribed yet. */
+  betaExpired: boolean
   hasAccess: boolean
   plan: Plan
   /** Resets the 1st of next month. ISO date string YYYY-MM-DD. */
   resetsOn: string
+}
+
+/**
+ * Whether the global beta window is still open. Driven by BETA_END_DATE; if it's
+ * unset or unparseable we fail open (treat the window as open) so a config slip
+ * never locks testers out mid-beta.
+ */
+export function betaWindowOpen(): boolean {
+  const end = process.env.BETA_END_DATE
+  if (!end) return true
+  const t = new Date(end).getTime()
+  if (Number.isNaN(t)) return true
+  return Date.now() < t
 }
 
 function monthStart(): string {
@@ -71,14 +92,19 @@ export async function getMonthlyUsage(
   const plan: Plan = subRes.data?.plan === 'pro' ? 'pro' : 'starter'
   const isBeta = subRes.data?.is_beta ?? false
   const isPaid = subStatus === 'active' || subStatus === 'trialing'
-  const hasAccess = isBeta || isPaid
+  // Beta grants access only while the global beta window is open. After it
+  // closes, a non-paying beta tester is "expired": blocked from new work (data
+  // preserved) until they subscribe.
+  const betaActive = isBeta && betaWindowOpen()
+  const betaExpired = isBeta && !betaActive && !isPaid
+  const hasAccess = betaActive || isPaid
 
   const planLimits = PLAN_LIMITS[plan]
-  // Beta testers get full, unmetered access for the duration of the beta.
-  const ideasLimit = isBeta
+  // Active beta testers get full, unmetered access for the duration of the beta.
+  const ideasLimit = betaActive
     ? Infinity
     : hasAccess ? planLimits.ideasPerMonth : IDEAS_PER_MONTH
-  const postsLimit = isBeta
+  const postsLimit = betaActive
     ? Infinity
     : hasAccess
       ? (planLimits.ideasPerMonth === Infinity ? Infinity : planLimits.ideasPerMonth * planLimits.variationsPerIdea)
@@ -94,6 +120,8 @@ export async function getMonthlyUsage(
     postsLimit,
     isPaid,
     isBeta,
+    betaActive,
+    betaExpired,
     hasAccess,
     plan,
     resetsOn: nextMonthReset(),

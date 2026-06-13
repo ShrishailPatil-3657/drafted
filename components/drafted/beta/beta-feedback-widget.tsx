@@ -91,6 +91,13 @@ export function BetaFeedbackWidget({
   const [status, setStatus] = useState<"idle" | "loading" | "success" | "error">("idle")
   const [errorMsg, setErrorMsg] = useState("")
 
+  function reset() {
+    setRating(0)
+    setPayLikelihood(5)
+    setStatus("idle")
+    setErrorMsg("")
+  }
+
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (!rating) {
@@ -189,8 +196,16 @@ export function BetaFeedbackWidget({
                   </p>
                   <button
                     type="button"
+                    onClick={reset}
+                    className="mt-2 w-full py-3 text-sm font-medium rounded-full transition-colors"
+                    style={{ background: "oklch(0.92 0.005 240)", color: "oklch(0.1 0.005 240)" }}
+                  >
+                    Submit more feedback
+                  </button>
+                  <button
+                    type="button"
                     onClick={onClose}
-                    className="mt-4 text-xs underline transition-colors"
+                    className="text-xs underline transition-colors"
                     style={{ color: "oklch(0.5 0.008 240)" }}
                   >
                     Close

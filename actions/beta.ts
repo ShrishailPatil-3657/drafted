@@ -515,3 +515,92 @@ export async function getBetaApplications(): Promise<
     appliedAt: r.applied_at,
   }))
 }
+
+// ─── Repeatable reports: bug / feature / general feedback ───────────────────────
+
+export type BetaReportType = "bug" | "feature" | "feedback"
+
+/**
+ * Lightweight, repeatable feedback. Unlike the structured survey, a tester can
+ * submit these as many times as they want — a bug today, a feature request
+ * tomorrow.
+ */
+export async function submitBetaReport(input: {
+  type: BetaReportType
+  message: string
+}): Promise<{ error?: string; success?: true }> {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) return { error: "Not authenticated" }
+
+  const type = input.type
+  const message = input.message.trim()
+  if (!["bug", "feature", "feedback"].includes(type)) return { error: "Pick a type." }
+  if (!message) return { error: "Add a message first." }
+  if (message.length > 2000) return { error: "Keep it under 2000 characters." }
+
+  const admin = createAdminClient()
+  const { error } = await admin
+    .from("beta_reports")
+    .insert({ user_id: user.id, type, message })
+  if (error) return { error: "Something went wrong. Try again." }
+
+  const { data: profile } = await admin
+    .from("profiles")
+    .select("full_name")
+    .eq("id", user.id)
+    .single()
+  const name = profile?.full_name ?? user.email ?? "A beta tester"
+  const typeLabel = type === "bug" ? "bug report" : type === "feature" ? "feature request" : "feedback"
+
+  const resend = new Resend(process.env.RESEND_API_KEY)
+  await resend.emails
+    .send({
+      from: "Drafted OS <hello@draftedos.com>",
+      to: [FOUNDER_EMAIL],
+      subject: `New beta ${type} — ${name}`,
+      html: `<p><strong>${name}</strong> submitted a ${typeLabel}.</p><p>${message.replace(/\n/g, "<br/>")}</p><p><a href="${APP_URL}/admin/beta">View in admin →</a></p>`,
+      text: `${name} submitted a ${typeLabel}.\n\n${message}\n\nView: ${APP_URL}/admin/beta`,
+    })
+    .catch(() => {})
+
+  return { success: true }
+}
+
+export type BetaReportItem = {
+  id: string
+  userId: string
+  userName: string
+  type: BetaReportType
+  message: string
+  createdAt: string
+}
+
+export async function getBetaReports(): Promise<BetaReportItem[]> {
+  if (!(await isAdmin())) return []
+  const admin = createAdminClient()
+  const { data: rows } = await admin
+    .from("beta_reports")
+    .select("id, user_id, type, message, created_at")
+    .order("created_at", { ascending: false })
+
+  if (!rows?.length) return []
+
+  const userIds = [...new Set(rows.map((r) => r.user_id))]
+  const { data: profiles } = await admin
+    .from("profiles")
+    .select("id, full_name")
+    .in("id", userIds)
+  const profileMap = new Map((profiles ?? []).map((p) => [p.id, p.full_name ?? ""]))
+
+  return rows.map((r) => ({
+    id: r.id,
+    userId: r.user_id,
+    userName: profileMap.get(r.user_id) || "Unknown",
+    type: r.type as BetaReportType,
+    message: r.message,
+    createdAt: r.created_at,
+  }))
+}

@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import Link from "next/link"
 
 export function BetaBanner({
   daysRemaining,
@@ -16,10 +17,9 @@ export function BetaBanner({
 
   if (dismissed) return null
 
+  const ended = daysRemaining <= 0
   const label =
-    daysRemaining <= 0
-      ? "Your beta access has ended."
-      : daysRemaining === 1
+    daysRemaining === 1
       ? "1 day left in your beta."
       : `${daysRemaining} days left in your beta.`
 
@@ -34,17 +34,29 @@ export function BetaBanner({
       }}
     >
       <span>
-        You&rsquo;re in the Drafted beta &middot; {label}
+        {ended
+          ? "Your beta has ended · Your voice profile & posts are saved."
+          : `You're in the Drafted beta · ${label}`}
       </span>
       <div className="flex items-center gap-4">
-        <button
-          type="button"
-          onClick={onFeedbackClick}
-          className="transition-colors hover:text-zinc-300"
-          style={{ color: "oklch(0.65 0.008 240)" }}
-        >
-          Share feedback →
-        </button>
+        {ended ? (
+          <Link
+            href="/pricing"
+            className="font-medium transition-colors hover:text-zinc-200"
+            style={{ color: "oklch(0.82 0.006 240)" }}
+          >
+            Subscribe to continue →
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={onFeedbackClick}
+            className="transition-colors hover:text-zinc-300"
+            style={{ color: "oklch(0.65 0.008 240)" }}
+          >
+            Share feedback →
+          </button>
+        )}
         <button
           type="button"
           onClick={() => {

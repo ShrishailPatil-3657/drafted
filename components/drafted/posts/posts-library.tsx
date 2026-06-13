@@ -19,6 +19,7 @@ type PostRow = {
   linkedin_post_urn: string | null
   created_at: string
   updated_at: string
+  recognition_score: number | null
 }
 
 type CaptureRow = {

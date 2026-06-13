@@ -4,6 +4,7 @@ import { cookies } from 'next/headers'
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { generatePost } from '@/lib/ai/client'
+import { getMonthlyUsage, BETA_ENDED_MESSAGE } from '@/lib/usage'
 import type { GeneratedVoiceProfile } from '@/types/voice'
 import type { PostAngle } from '@/lib/create/angles'
 
@@ -213,6 +214,9 @@ export async function saveIdea(input: {
 }): Promise<ActionResult> {
   const { supabase, user } = await authed()
   if (!user) return { success: false, error: 'Not authenticated' }
+
+  const usage = await getMonthlyUsage(supabase, user.id)
+  if (usage.betaExpired) return { success: false, error: BETA_ENDED_MESSAGE }
 
   const { error } = await supabase.from('posts').insert({
     user_id: user.id,

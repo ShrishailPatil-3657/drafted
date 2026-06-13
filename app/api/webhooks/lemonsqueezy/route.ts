@@ -77,6 +77,9 @@ export async function POST(req: NextRequest) {
             current_period_end: attrs.renews_at ?? null,
             lemonsqueezy_subscription_id: String(payload.data.id),
             lemonsqueezy_customer_id: String(attrs.customer_id),
+            // Graduate beta testers into a normal paid customer. Their data
+            // (voice profile, memory, posts) is untouched — only the flag flips.
+            is_beta: false,
             updated_at: new Date().toISOString(),
           },
           { onConflict: 'user_id' }
@@ -101,6 +104,8 @@ export async function POST(req: NextRequest) {
         .from('subscriptions')
         .update({
           status: newStatus,
+          // Once a paid subscription is active, the user is no longer a beta tester.
+          ...(newStatus === 'active' ? { is_beta: false } : {}),
           trial_ends_at: trialEndsAt,
           current_period_end: attrs.renews_at ?? null,
           updated_at: new Date().toISOString(),

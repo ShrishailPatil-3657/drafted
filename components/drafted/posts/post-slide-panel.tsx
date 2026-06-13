@@ -18,6 +18,7 @@ import {
 import {
   deletePost,
   generateFollowup,
+  getRecognitionScore,
   movePostToDraft,
   publishPost,
   recordDislike,
@@ -43,6 +44,7 @@ type PostRow = {
   linkedin_post_urn: string | null
   created_at: string
   updated_at: string
+  recognition_score: number | null
 }
 
 type Mode = "idle" | "sharpening" | "rating" | "scheduling" | "rejecting"
@@ -107,6 +109,7 @@ export function PostSlidePanel({
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [successState, setSuccessState] = useState<SuccessState | null>(null)
+  const [recognitionScore, setRecognitionScore] = useState<number | null>(post.recognition_score)
 
   const voice = useVoiceCapture((transcript) => {
     if (mode === "sharpening" && sharpenTab === "direct") {
@@ -141,7 +144,27 @@ export function PostSlidePanel({
     setRejectOtherText("")
     setRejectRating(null)
     setSuccessState(null)
-  }, [post.id, post.content])
+    setRecognitionScore(post.recognition_score)
+  }, [post.id, post.content, post.recognition_score])
+
+  // Voice score: show the stored score (same value the create flow wrote). If a
+  // legacy post has none, compute it once; when the user edits, refresh it
+  // debounced — always via getRecognitionScore, so the number is consistent
+  // across the create flow and this panel (no word-count proxy).
+  useEffect(() => {
+    const trimmed = content.trim()
+    if (!trimmed) return
+    const edited = content !== post.content
+    if (!edited && post.recognition_score != null) return // stable read, no recompute
+    const t = setTimeout(
+      async () => {
+        const res = await getRecognitionScore({ postId: post.id, content })
+        if (res.success) setRecognitionScore(res.data.score)
+      },
+      edited ? 1500 : 0,
+    )
+    return () => clearTimeout(t)
+  }, [content, post.id, post.content, post.recognition_score])
 
   async function run<T>(key: string, fn: () => Promise<T>) {
     setBusy(key)
@@ -300,11 +323,24 @@ export function PostSlidePanel({
   const isDraft = post.status === "draft"
   const isScheduled = post.status === "scheduled"
 
-  // Rough recognition score from word count / variance — a simple proxy
-  const wordCount = content.trim().split(/\s+/).filter(Boolean).length
-  const scoreRaw = Math.min(10, Math.max(1, Math.round(wordCount / 15)))
-  const scoreColor = scoreRaw >= 7 ? "bg-green-500" : scoreRaw >= 5 ? "bg-amber-500" : "bg-red-500"
-  const scoreText = scoreRaw >= 7 ? "text-green-500" : scoreRaw >= 5 ? "text-amber-500" : "text-red-500"
+  // Real voice-recognition score from post_analytics (written by the create flow
+  // and the background generator). Null until computed for legacy posts.
+  const scoreColor =
+    recognitionScore == null
+      ? "bg-muted-foreground/40"
+      : recognitionScore >= 7
+        ? "bg-green-500"
+        : recognitionScore >= 5
+          ? "bg-amber-500"
+          : "bg-red-500"
+  const scoreText =
+    recognitionScore == null
+      ? "text-muted-foreground"
+      : recognitionScore >= 7
+        ? "text-green-500"
+        : recognitionScore >= 5
+          ? "text-amber-500"
+          : "text-red-500"
 
   if (successState) {
     return (
@@ -352,12 +388,14 @@ export function PostSlidePanel({
         <div className="mb-4 space-y-1">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-medium text-muted-foreground">Sounds like you</span>
-            <span className={`text-[11px] font-semibold tabular-nums ${scoreText}`}>{scoreRaw}/10</span>
+            <span className={`text-[11px] font-semibold tabular-nums ${scoreText}`}>
+              {recognitionScore != null ? `${recognitionScore}/10` : "…"}
+            </span>
           </div>
           <div className="h-1 w-full overflow-hidden rounded-full bg-muted">
             <div
               className={`h-full rounded-full transition-all ${scoreColor}`}
-              style={{ width: `${scoreRaw * 10}%` }}
+              style={{ width: `${(recognitionScore ?? 0) * 10}%` }}
             />
           </div>
         </div>

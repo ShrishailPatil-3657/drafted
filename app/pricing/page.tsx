@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
+import { betaWindowOpen } from '@/lib/usage'
 import { createCheckoutSession } from '@/actions/payments'
 import { PricingPlans } from '@/components/drafted/pricing/pricing-plans'
 import { Button } from '@/components/ui/button'
@@ -19,7 +20,9 @@ export default async function PricingPage({
   } = await supabase.auth.getUser()
 
   let cohort: AbCohort = 'b' // default: show lower prices to logged-out visitors
-  let isBeta = false
+  // Only treat *active* beta as beta — an expired beta tester must see the plans
+  // so they can actually subscribe and keep their account.
+  let betaActive = false
 
   if (user) {
     const { data: sub } = await supabase
@@ -29,7 +32,7 @@ export default async function PricingPage({
       .maybeSingle()
 
     if (sub?.ab_cohort) cohort = sub.ab_cohort as AbCohort
-    isBeta = sub?.is_beta ?? false
+    betaActive = (sub?.is_beta ?? false) && betaWindowOpen()
   }
 
   async function checkout_action(plan: Plan, cycle: BillingCycle) {
@@ -78,7 +81,7 @@ export default async function PricingPage({
         <PricingPlans
           cohort={cohort}
           isLoggedIn={!!user}
-          isBeta={isBeta}
+          isBeta={betaActive}
           onCheckout={checkout_action}
         />
       </main>

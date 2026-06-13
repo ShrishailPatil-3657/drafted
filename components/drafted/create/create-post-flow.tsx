@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
-import { Check, X } from "lucide-react"
+import { Check, Sparkles, X } from "lucide-react"
 import { Composer } from "./composer"
 import { IdeaGenerator } from "./idea-generator"
 import { Followup } from "./followup"
@@ -319,27 +319,48 @@ export function CreatePostFlow({
   }
 
   const activeStepIndex = STEPS.findIndex((s) => s.key === stage)
+  const betaEnded = usage?.betaExpired ?? false
   const ideasLeft = usage && !usage.hasAccess ? Math.max(0, usage.ideasLimit - usage.ideasUsed) : null
-  const isBlocked = ideasLeft !== null && ideasLeft === 0
+  const isBlocked = betaEnded || (ideasLeft !== null && ideasLeft === 0)
 
   if (isBlocked) {
     return (
       <div className="mx-auto flex min-h-[60vh] max-w-md flex-col items-center justify-center px-4 text-center">
-        <div className="mb-4 grid size-14 place-items-center rounded-2xl bg-zinc-800">
-          <span className="text-2xl font-bold text-zinc-400">30</span>
-        </div>
-        <h2 className="font-display text-xl font-semibold tracking-tight">Ideas used up this month</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          You&apos;ve used all 30 ideas for {new Date().toLocaleString("default", { month: "long" })}.
-          Resets on the 1st.
-        </p>
-        <a
-          href="/pricing"
-          className="mt-6 inline-flex items-center gap-2 rounded-full bg-zinc-50 px-5 py-2.5 text-sm font-semibold text-zinc-950 transition-transform active:scale-95"
-        >
-          Upgrade for unlimited
-        </a>
-        <p className="mt-3 text-xs text-zinc-600">$97/month · Cancel any time</p>
+        {betaEnded ? (
+          <>
+            <div className="mb-4 grid size-14 place-items-center rounded-2xl bg-zinc-800">
+              <Sparkles className="size-6 text-zinc-400" />
+            </div>
+            <h2 className="font-display text-xl font-semibold tracking-tight">Your beta has ended</h2>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Your voice profile and posts are saved. Subscribe to pick up right where you left off.
+            </p>
+            <a
+              href="/pricing"
+              className="mt-6 inline-flex items-center gap-2 rounded-full bg-zinc-50 px-5 py-2.5 text-sm font-semibold text-zinc-950 transition-transform active:scale-95"
+            >
+              Subscribe to continue
+            </a>
+          </>
+        ) : (
+          <>
+            <div className="mb-4 grid size-14 place-items-center rounded-2xl bg-zinc-800">
+              <span className="text-2xl font-bold text-zinc-400">30</span>
+            </div>
+            <h2 className="font-display text-xl font-semibold tracking-tight">Ideas used up this month</h2>
+            <p className="mt-2 text-sm text-muted-foreground">
+              You&apos;ve used all 30 ideas for {new Date().toLocaleString("default", { month: "long" })}.
+              Resets on the 1st.
+            </p>
+            <a
+              href="/pricing"
+              className="mt-6 inline-flex items-center gap-2 rounded-full bg-zinc-50 px-5 py-2.5 text-sm font-semibold text-zinc-950 transition-transform active:scale-95"
+            >
+              Upgrade for unlimited
+            </a>
+            <p className="mt-3 text-xs text-zinc-600">$97/month · Cancel any time</p>
+          </>
+        )}
       </div>
     )
   }
