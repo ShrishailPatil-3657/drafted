@@ -8,7 +8,7 @@ import type { MetadataRoute } from "next"
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Drafted OS",
-    short_name: "Drafted",
+    short_name: "Drafted OS",
     description: "Drop a thought. We write your LinkedIn posts in your voice.",
     start_url: "/dashboard",
     scope: "/",

@@ -69,7 +69,7 @@ export default async function DashboardLayout({
           avatar: profile?.avatar_url ?? "",
         }}
       />
-      <SidebarInset className="min-w-0 pb-16 md:pb-0">
+      <SidebarInset className="min-w-0 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-0">
         {isBeta && <BetaUI daysRemaining={daysRemaining} />}
         <SiteHeader />
         <InstallPrompt />
