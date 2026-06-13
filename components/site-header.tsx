@@ -13,8 +13,11 @@ const PAGE_TITLES: Record<string, string> = {
   "/dashboard/create": "Create post",
   "/dashboard/posts": "My posts",
   "/dashboard/voice": "Voice profile",
+  "/dashboard/ideas": "Ideas",
   "/dashboard/analytics": "Analytics",
   "/dashboard/calendar": "Calendar",
+  "/dashboard/settings": "Settings",
+  "/dashboard/help": "Help",
 }
 
 function ThemeToggle() {

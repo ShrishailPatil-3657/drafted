@@ -25,6 +25,7 @@ export default async function PostsPage({
         "id, content, status, angle, source_idea, capture_id, scheduled_for, published_at, linkedin_post_urn, media_url, media_type, mentions, created_at, updated_at"
       )
       .eq("user_id", user.id)
+      .neq("status", "idea")
       .order("updated_at", { ascending: false }),
     supabase
       .from("captures")

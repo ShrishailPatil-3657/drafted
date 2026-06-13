@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import { Bookmark, BookmarkCheck, Loader2, RefreshCw, Sparkles, TrendingUp, X } from "lucide-react"
 import { generatePostIdeas, saveIdea, type PostIdea } from "@/actions/ideas"
 import { angleLabel } from "@/lib/create/angles"
@@ -62,6 +63,13 @@ export function IdeaGenerator({
             ? "Pulling your context + what’s trending…"
             : "8 ideas · 4 trending takes + 4 from your story"}
         </p>
+        <Link
+          href="/dashboard/ideas"
+          title="View saved ideas"
+          className="grid size-6 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        >
+          <Bookmark className="size-3.5" />
+        </Link>
         {!loading && ideas.length > 0 && (
           <button
             type="button"

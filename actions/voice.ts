@@ -77,9 +77,14 @@ export async function saveVoiceProfile(
     return { success: false, error: 'Failed to save profile. Please try again.' }
   }
 
+  const founderName = step0?.name?.trim()
+
   const { error: profileError } = await supabase
     .from('profiles')
-    .update({ onboarding_completed: true })
+    .update({
+      onboarding_completed: true,
+      ...(founderName ? { full_name: founderName } : {}),
+    })
     .eq('id', user.id)
 
   if (profileError) {

@@ -13,8 +13,19 @@ export function PwaRegister() {
         // Non-fatal: the app works fine without the SW; install just won't offer.
       })
     }
+    // Fallback for browsers without Background Sync (Safari): when the network
+    // returns, nudge the SW to replay any thoughts captured offline.
+    const drain = () => {
+      navigator.serviceWorker.ready
+        .then((reg) => reg.active?.postMessage({ type: "drain-captures" }))
+        .catch(() => {})
+    }
     window.addEventListener("load", register)
-    return () => window.removeEventListener("load", register)
+    window.addEventListener("online", drain)
+    return () => {
+      window.removeEventListener("load", register)
+      window.removeEventListener("online", drain)
+    }
   }, [])
 
   return null

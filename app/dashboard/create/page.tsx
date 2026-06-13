@@ -22,7 +22,7 @@ export default async function CreatePostPage({
     supabase.from("profiles").select("full_name, avatar_url").eq("id", user.id).single(),
     supabase.from("voice_profiles").select("generated_profile").eq("user_id", user.id).maybeSingle(),
     getLinkedInConnection(user.id),
-    getMonthlyUsage(supabase, user.id),
+    getMonthlyUsage(supabase, user.id, user.email),
   ])
 
   const vp = voice?.generated_profile as GeneratedVoiceProfile | null

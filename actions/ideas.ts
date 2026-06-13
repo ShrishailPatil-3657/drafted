@@ -215,7 +215,7 @@ export async function saveIdea(input: {
   const { supabase, user } = await authed()
   if (!user) return { success: false, error: 'Not authenticated' }
 
-  const usage = await getMonthlyUsage(supabase, user.id)
+  const usage = await getMonthlyUsage(supabase, user.id, user.email)
   if (usage.betaExpired) return { success: false, error: BETA_ENDED_MESSAGE }
 
   const { error } = await supabase.from('posts').insert({
@@ -223,11 +223,11 @@ export async function saveIdea(input: {
     source_idea: input.title,
     content: input.hook,
     angle: input.angle,
-    status: 'draft',
+    status: 'idea',
   })
 
   if (error) return { success: false, error: 'Could not save idea. Try again.' }
 
-  revalidatePath('/dashboard/posts')
+  revalidatePath('/dashboard/ideas')
   return { success: true }
 }

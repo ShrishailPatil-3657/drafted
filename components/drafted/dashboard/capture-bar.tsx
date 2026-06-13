@@ -4,8 +4,8 @@ import Link from "next/link"
 import { useRef, useState } from "react"
 import { motion, useReducedMotion } from "framer-motion"
 import { ArrowUp, Check, Loader2, Mic, Square } from "lucide-react"
-import { createCapture } from "@/actions/posts"
 import { useVoiceCapture } from "@/components/drafted/create/use-voice-capture"
+import { useOfflineCapture } from "@/components/drafted/pwa/use-offline-capture"
 import { useAnalytics } from "@/hooks/use-analytics"
 import type { MonthlyUsage } from "@/lib/usage"
 
@@ -23,10 +23,12 @@ export function CaptureBar({
   const [text, setText] = useState("")
   const [submitting, setSubmitting] = useState(false)
   const [done, setDone] = useState(false)
+  const [queued, setQueued] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const lastSource = useRef<"voice" | "text">("text")
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
   const { capture } = useAnalytics()
+  const { submitCapture } = useOfflineCapture()
 
   const voice = useVoiceCapture((transcript) => {
     lastSource.current = "voice"
@@ -47,13 +49,14 @@ export function CaptureBar({
     if (!raw || submitting || isBlocked) return
     setSubmitting(true)
     setError(null)
-    const res = await createCapture({ rawText: raw, source })
+    const res = await submitCapture(raw, source)
     setSubmitting(false)
-    if (res.success) {
+    if (res.ok) {
       capture({ event: "thought_captured", source, word_count: raw.split(/\s+/).length })
       setText("")
+      setQueued(res.queued)
       setDone(true)
-      onCapture?.()
+      if (!res.queued) onCapture?.()
       window.setTimeout(() => setDone(false), 4000)
     } else {
       setError(res.error)
@@ -121,9 +124,13 @@ export function CaptureBar({
             <Check className="size-4" />
           </span>
           <div>
-            <p className="text-sm font-semibold">Got it. I&rsquo;m writing.</p>
+            <p className="text-sm font-semibold">
+              {queued ? "Saved." : "Got it. I’m writing."}
+            </p>
             <p className="text-xs text-muted-foreground">
-              Your posts will be in Review shortly. Drop another whenever.
+              {queued
+                ? "I’ll send it the moment you’re back online."
+                : "Your posts will be in Review shortly. Drop another whenever."}
             </p>
           </div>
         </div>

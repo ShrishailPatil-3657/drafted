@@ -2,9 +2,11 @@
 
 import { useRef, useState } from "react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { ArrowRight, ArrowUp, Check, Keyboard, Loader2, Mic, Square } from "lucide-react"
-import { createCapture } from "@/actions/posts"
+import { IdeaGenerator } from "@/components/drafted/create/idea-generator"
 import { useVoiceCapture } from "@/components/drafted/create/use-voice-capture"
+import { useOfflineCapture } from "@/components/drafted/pwa/use-offline-capture"
 import { useAnalytics } from "@/hooks/use-analytics"
 import type { MonthlyUsage } from "@/lib/usage"
 
@@ -23,18 +25,23 @@ export function MobileHome({
   name,
   review,
   usage,
+  onCapture,
 }: {
   name: string
   review: ReviewPeek
   usage?: MonthlyUsage
+  onCapture?: () => void
 }) {
   const [text, setText] = useState("")
   const [typing, setTyping] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [done, setDone] = useState(false)
+  const [queued, setQueued] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const lastSource = useRef<"voice" | "text">("text")
+  const router = useRouter()
   const { capture } = useAnalytics()
+  const { online, submitCapture } = useOfflineCapture()
 
   const voice = useVoiceCapture((transcript) => {
     lastSource.current = "voice"
@@ -53,13 +60,15 @@ export function MobileHome({
     if (!raw || submitting || isBlocked) return
     setSubmitting(true)
     setError(null)
-    const res = await createCapture({ rawText: raw, source: lastSource.current })
+    const res = await submitCapture(raw, lastSource.current)
     setSubmitting(false)
-    if (res.success) {
+    if (res.ok) {
       capture({ event: "thought_captured", source: lastSource.current, word_count: raw.split(/\s+/).length })
       setText("")
       setTyping(false)
+      setQueued(res.queued)
       setDone(true)
+      if (!res.queued) onCapture?.()
       window.setTimeout(() => setDone(false), 4000)
     } else {
       setError(res.error)
@@ -86,6 +95,12 @@ export function MobileHome({
             ? "You've used all 30 ideas this month. Resets on the 1st."
             : "Drop a raw thought. I'll draft posts in your voice."}
       </p>
+      {!online && (
+        <p className="mt-1.5 inline-flex w-fit items-center gap-1.5 rounded-full border border-border/60 px-2.5 py-0.5 text-[0.65rem] font-medium text-muted-foreground">
+          <span className="size-1.5 rounded-full bg-amber-500" />
+          Offline — thoughts save and send when you reconnect
+        </p>
+      )}
 
       {/* Mic hero */}
       <div className="flex flex-1 flex-col items-center justify-center gap-6 py-6">
@@ -113,8 +128,14 @@ export function MobileHome({
               <Check className="size-7" />
             </span>
             <div>
-              <p className="text-base font-semibold">Got it. I&rsquo;m writing.</p>
-              <p className="text-sm text-muted-foreground">Posts will be in Review shortly.</p>
+              <p className="text-base font-semibold">
+                {queued ? "Saved." : "Got it. I’m writing."}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                {queued
+                  ? "I’ll send it the moment you’re back online."
+                  : "Posts will be in Review shortly."}
+              </p>
             </div>
           </div>
         ) : (
@@ -199,6 +220,17 @@ export function MobileHome({
           <p className="text-center text-xs text-destructive">{error ?? voice.error}</p>
         )}
       </div>
+
+      {/* Stuck? Generate ideas grounded in their voice + what's trending. */}
+      {!isBlocked && (
+        <IdeaGenerator
+          onSelectIdea={(title, angle) =>
+            router.push(
+              `/dashboard/create?idea=${encodeURIComponent(title)}&angle=${encodeURIComponent(angle)}`
+            )
+          }
+        />
+      )}
 
       {/* Ready-to-review peek */}
       <Link

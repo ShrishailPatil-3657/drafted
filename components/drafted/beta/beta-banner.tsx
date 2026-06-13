@@ -1,6 +1,5 @@
 "use client"
 
-import { useState } from "react"
 import Link from "next/link"
 
 export function BetaBanner({
@@ -10,66 +9,45 @@ export function BetaBanner({
   daysRemaining: number
   onFeedbackClick: () => void
 }) {
-  const [dismissed, setDismissed] = useState(() => {
-    if (typeof window === "undefined") return false
-    return sessionStorage.getItem("beta_banner_dismissed") === "1"
-  })
-
-  if (dismissed) return null
-
   const ended = daysRemaining <= 0
-  const label =
-    daysRemaining === 1
-      ? "1 day left in your beta."
-      : `${daysRemaining} days left in your beta.`
+  const dayLabel = daysRemaining === 1 ? "1 day left" : `${daysRemaining} days left`
 
   return (
-    <div
-      className="flex items-center justify-between px-4 py-2 text-xs"
-      style={{
-        background: "oklch(0.12 0.005 240)",
-        borderBottom: "1px solid oklch(1 0 0 / 6%)",
-        color: "oklch(0.55 0.008 240)",
-        minHeight: "40px",
-      }}
-    >
-      <span>
-        {ended
-          ? "Your beta has ended · Your voice profile & posts are saved."
-          : `You're in the Drafted beta · ${label}`}
+    <div className="flex items-center justify-between gap-3 border-b border-border bg-muted/40 px-4 py-2 text-xs text-muted-foreground">
+      <span className="flex min-w-0 items-center gap-2">
+        <span className="relative flex h-2 w-2 shrink-0">
+          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary/60" />
+          <span className="relative inline-flex h-2 w-2 rounded-full bg-primary" />
+        </span>
+        <span className="truncate">
+          {ended ? (
+            <>Your Drafted OS beta has ended — your voice profile and posts are saved.</>
+          ) : (
+            <>
+              You&apos;re in the Drafted OS beta{" "}
+              <span className="text-foreground/40">·</span>{" "}
+              <span className="font-medium text-foreground">{dayLabel}</span>
+            </>
+          )}
+        </span>
       </span>
-      <div className="flex items-center gap-4">
-        {ended ? (
-          <Link
-            href="/pricing"
-            className="font-medium transition-colors hover:text-zinc-200"
-            style={{ color: "oklch(0.82 0.006 240)" }}
-          >
-            Subscribe to continue →
-          </Link>
-        ) : (
-          <button
-            type="button"
-            onClick={onFeedbackClick}
-            className="transition-colors hover:text-zinc-300"
-            style={{ color: "oklch(0.65 0.008 240)" }}
-          >
-            Share feedback →
-          </button>
-        )}
+
+      {ended ? (
+        <Link
+          href="/pricing"
+          className="shrink-0 rounded-full bg-primary px-3 py-1 font-medium text-primary-foreground transition-opacity hover:opacity-90"
+        >
+          Subscribe to continue
+        </Link>
+      ) : (
         <button
           type="button"
-          onClick={() => {
-            sessionStorage.setItem("beta_banner_dismissed", "1")
-            setDismissed(true)
-          }}
-          aria-label="Dismiss banner"
-          className="transition-colors hover:text-zinc-400"
-          style={{ color: "oklch(0.38 0.006 240)" }}
+          onClick={onFeedbackClick}
+          className="shrink-0 font-medium text-foreground transition-colors hover:text-primary"
         >
-          ✕
+          Share feedback →
         </button>
-      </div>
+      )}
     </div>
   )
 }
