@@ -13,6 +13,8 @@ export function TagPanel({
   onSearch,
   onAdd,
   onRemove,
+  open: openProp,
+  onOpenChange,
 }: {
   mentions: PostMention[]
   detectedNames: string[]
@@ -20,8 +22,16 @@ export function TagPanel({
   onSearch: (query: string) => Promise<{ candidates: TagCandidate[] } | { error: string }>
   onAdd: (c: TagCandidate) => void
   onRemove: (urn: string) => void
+  /** Optional controlled open state (so a toolbar button can drive it). */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }) {
-  const [open, setOpen] = React.useState(false)
+  const [openState, setOpenState] = React.useState(false)
+  const open = openProp ?? openState
+  const setOpen = (next: boolean) => {
+    setOpenState(next)
+    onOpenChange?.(next)
+  }
   const [query, setQuery] = React.useState("")
   const [results, setResults] = React.useState<TagCandidate[]>([])
   const [searching, setSearching] = React.useState(false)
@@ -43,7 +53,7 @@ export function TagPanel({
   return (
     <div className="mt-3 rounded-xl border border-border/70 bg-background/40 p-3">
       <button
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => setOpen(!open)}
         className="flex w-full items-center gap-2 text-left text-sm font-medium text-foreground"
       >
         <AtSign className="size-4 text-muted-foreground" />
