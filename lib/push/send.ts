@@ -20,8 +20,28 @@ function ensureConfigured(): boolean {
   const publicKey = process.env.VAPID_PUBLIC_KEY
   const privateKey = process.env.VAPID_PRIVATE_KEY
   const subject = process.env.VAPID_SUBJECT
-  if (!publicKey || !privateKey || !subject) return false
-  webpush.setVapidDetails(subject, publicKey, privateKey)
+  if (!publicKey || !privateKey || !subject) {
+    // Loud on purpose: a missing var in the running environment (e.g. set for
+    // Production but not Preview) is otherwise an invisible no-op.
+    console.warn(
+      "[push] VAPID not configured — skipping send. Missing:",
+      [
+        !publicKey && "VAPID_PUBLIC_KEY",
+        !privateKey && "VAPID_PRIVATE_KEY",
+        !subject && "VAPID_SUBJECT",
+      ]
+        .filter(Boolean)
+        .join(", ")
+    )
+    return false
+  }
+  try {
+    webpush.setVapidDetails(subject, publicKey, privateKey)
+  } catch (err) {
+    // e.g. VAPID_SUBJECT not a mailto:/https: URL — surface it instead of swallowing.
+    console.error("[push] setVapidDetails failed:", err)
+    return false
+  }
   configured = true
   return true
 }
