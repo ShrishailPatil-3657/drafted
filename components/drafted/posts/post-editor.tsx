@@ -10,6 +10,10 @@ import type { UsePostEditor } from "@/hooks/use-post-editor"
 
 const LINKEDIN_LIMIT = 3000
 
+// Tagging needs LinkedIn URNs from the elevated People/Org search API, which this app
+// doesn't have. Hidden until an alternative entity source or API access lands.
+const TAGGING_ENABLED: boolean = false
+
 export type PostEditorAuthor = { name: string; headline: string; avatarUrl?: string | null }
 
 /**
@@ -137,7 +141,9 @@ export function PostEditor({
                 onClick={() => fileInputRef.current?.click()}
                 disabled={uploadingMedia || !!media}
               />
-              <TagToolBtn count={mentions.length} active={tagsOpen} onClick={() => setTagsOpen((v) => !v)} />
+              {TAGGING_ENABLED && (
+                <TagToolBtn count={mentions.length} active={tagsOpen} onClick={() => setTagsOpen((v) => !v)} />
+              )}
               <ToolBtn
                 icon={recording ? <Square className="size-3.5 fill-current" /> : <Mic className="size-3.5" />}
                 label={recording ? "Stop" : transcribing ? "…" : "Voice"}
@@ -194,7 +200,7 @@ export function PostEditor({
           )}
 
           {/* tagging */}
-          {!readOnly && (
+          {TAGGING_ENABLED && !readOnly && (
             <TagPanel
               mentions={mentions}
               detectedNames={detectedNames}
