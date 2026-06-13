@@ -24,6 +24,7 @@ import { SchedulePicker } from "@/components/drafted/create/schedule-picker"
 import { PostSuccessScreen, type SuccessState } from "@/components/drafted/posts/post-success-screen"
 import { PostEditor } from "@/components/drafted/posts/post-editor"
 import { usePostEditor, type PostEditorMedia } from "@/hooks/use-post-editor"
+import { useAnalytics } from "@/hooks/use-analytics"
 
 type PostRow = {
   id: string
@@ -88,6 +89,7 @@ export function PostSlidePanel({
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [successState, setSuccessState] = useState<SuccessState | null>(null)
+  const { capture } = useAnalytics()
 
   const initialMedia: PostEditorMedia = post.media_url
     ? { url: post.media_url, type: post.media_type === "video" ? "video" : "image" }
@@ -105,6 +107,9 @@ export function PostSlidePanel({
     onRefined: (content) => onPatch({ content }),
     onMediaChange: (m) => onPatch({ media_url: m?.url ?? null, media_type: m?.type ?? null }),
     onMentionsChange: (m) => onPatch({ mentions: m }),
+    onImageUploaded: (file_type) => capture({ event: "post_image_uploaded", file_type }),
+    onImageRemoved: () => capture({ event: "post_image_removed" }),
+    onMentionAdded: (entity_type) => capture({ event: "post_mention_added", entity_type }),
   })
   const content = editor.content
 

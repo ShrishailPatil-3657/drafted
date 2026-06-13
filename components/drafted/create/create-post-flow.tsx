@@ -72,6 +72,9 @@ export function CreatePostFlow({
     sourceIdea: idea,
     persist: true,
     onRefined: () => capture({ event: "post_refined", instruction: "improve_panel" }),
+    onImageUploaded: (file_type) => capture({ event: "post_image_uploaded", file_type }),
+    onImageRemoved: () => capture({ event: "post_image_removed" }),
+    onMentionAdded: (entity_type) => capture({ event: "post_mention_added", entity_type }),
   })
   const content = editor.content
   const setContent = editor.setContent

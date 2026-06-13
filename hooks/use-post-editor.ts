@@ -54,6 +54,12 @@ export function usePostEditor(opts: {
   onMediaChange?: (media: PostEditorMedia) => void
   /** Called after mentions change. */
   onMentionsChange?: (mentions: PostMention[]) => void
+  /** Analytics: fired on a successful image upload, with the file's mime type. */
+  onImageUploaded?: (fileType: string) => void
+  /** Analytics: fired when an attached image is removed. */
+  onImageRemoved?: () => void
+  /** Analytics: fired when a mention is added, with its entity type. */
+  onMentionAdded?: (entityType: "person" | "organization") => void
 }) {
   const {
     postId,
@@ -68,6 +74,9 @@ export function usePostEditor(opts: {
     onRefined,
     onMediaChange,
     onMentionsChange,
+    onImageUploaded,
+    onImageRemoved,
+    onMentionAdded,
   } = opts
 
   const [content, setContentState] = useState(initialContent)
@@ -215,19 +224,21 @@ export function usePostEditor(opts: {
         const m: PostEditorMedia = { url: res.url, type: "image" }
         setMedia(m)
         onMediaChange?.(m)
+        onImageUploaded?.(file.type)
         if (persist && postId) await saveDraft({ id: postId, mediaUrl: m.url, mediaType: m.type })
       } else {
         setError(res.error)
       }
     },
-    [persist, postId, onMediaChange],
+    [persist, postId, onMediaChange, onImageUploaded],
   )
 
   const onRemoveMedia = useCallback(() => {
     setMedia(null)
     onMediaChange?.(null)
+    onImageRemoved?.()
     if (persist && postId) void saveDraft({ id: postId, mediaUrl: null, mediaType: null })
-  }, [persist, postId, onMediaChange])
+  }, [persist, postId, onMediaChange, onImageRemoved])
 
   // ─── mentions ───
   const detectNames = useCallback(async (text: string) => {
@@ -248,10 +259,11 @@ export function usePostEditor(opts: {
       const next = [...mentions, { name: c.name, urn: c.urn }]
       setMentions(next)
       onMentionsChange?.(next)
+      onMentionAdded?.(c.urn.includes(":organization:") ? "organization" : "person")
       if (nextContent !== content) setContent(nextContent)
       if (persist && postId) void saveDraft({ id: postId, content: nextContent, mentions: next })
     },
-    [mentions, content, persist, postId, setContent, onMentionsChange],
+    [mentions, content, persist, postId, setContent, onMentionsChange, onMentionAdded],
   )
 
   const onRemoveMention = useCallback(
