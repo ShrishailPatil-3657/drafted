@@ -26,6 +26,7 @@ import { GrowthGlance } from "@/components/drafted/dashboard/growth-glance"
 import { ImpressionsChart } from "@/components/drafted/dashboard/impressions-chart"
 import { ContentPipeline } from "@/components/drafted/content-pipeline"
 import { RecentPerformance } from "@/components/drafted/dashboard/recent-performance"
+import { PushOptIn } from "@/components/drafted/pwa/push-opt-in"
 
 // How long to keep polling after a capture (ms) and at what interval.
 const POLL_DURATION_MS = 90_000
@@ -53,6 +54,7 @@ export function DashboardLive({
   usage,
 }: Props) {
   const [posts, setPosts] = useState<PostLite[]>(initialPosts)
+  const [captureCount, setCaptureCount] = useState(0)
   const pollTimer = useRef<ReturnType<typeof setInterval> | null>(null)
   const pollStop = useRef<ReturnType<typeof setTimeout> | null>(null)
   const supabaseRef = useRef(createClient())
@@ -107,6 +109,13 @@ export function DashboardLive({
     }
   }, [])
 
+  // Bumped on every successful capture — starts the poll and cues the push
+  // opt-in (the high-intent moment right after a founder drops a thought).
+  const onCapture = useCallback(() => {
+    startPolling()
+    setCaptureCount((c) => c + 1)
+  }, [startPolling])
+
   const router = useRouter()
   const greetingState = deriveGreetingState(posts)
   const nextMove = deriveNextMove(posts)
@@ -145,7 +154,8 @@ export function DashboardLive({
 
   return (
     <>
-      <MobileHome name={name} review={reviewPeek} usage={usage} />
+      <MobileHome name={name} review={reviewPeek} usage={usage} onCapture={onCapture} />
+      <PushOptIn trigger={captureCount} />
 
       <div className="@container/main mx-auto hidden w-full max-w-295 px-4 py-8 md:block lg:px-8 lg:py-10">
         <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-start">
@@ -154,7 +164,7 @@ export function DashboardLive({
         </div>
 
         <div className="mt-6">
-          <CaptureBar onCapture={startPolling} usage={usage} />
+          <CaptureBar onCapture={onCapture} usage={usage} />
           <div className="mt-3">
             <IdeaGenerator
               onSelectIdea={(title, angle) => {

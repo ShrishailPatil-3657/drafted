@@ -38,7 +38,7 @@ export default async function SettingsPage() {
     .eq('user_id', user.id)
     .maybeSingle()
 
-  const usage = await getMonthlyUsage(supabase, user.id)
+  const usage = await getMonthlyUsage(supabase, user.id, user.email)
 
   const status = (sub?.status ?? 'free') as string
   const rawPlan = sub?.plan

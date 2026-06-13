@@ -57,7 +57,7 @@ function ShimmerButton({
       onHoverEnd={() => setHovered(false)}
       whileTap={!disabled && !loading ? { scale: 0.97 } : {}}
       transition={{ duration: 0.1 }}
-      className="relative w-full overflow-hidden rounded-full py-3 text-sm font-medium bg-zinc-900 text-white hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40 transition-colors"
+      className="relative w-full overflow-hidden rounded-full py-3 text-sm font-medium bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-900 dark:hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-40 transition-colors"
     >
       <motion.div
         initial={{ x: "-100%", skewX: -12 }}
@@ -157,10 +157,10 @@ function OtpInput({
         onPaste={handlePaste}
         disabled={disabled}
         className={[
-          "h-14 w-12 rounded-xl text-center text-xl font-mono outline-none border-[1.5px] transition-all duration-150 disabled:opacity-40 text-zinc-900",
+          "h-14 w-12 rounded-xl text-center text-xl font-mono outline-none border-[1.5px] transition-all duration-150 disabled:opacity-40 text-zinc-900 dark:text-zinc-50",
           digits[i]
-            ? "border-zinc-900 bg-zinc-50"
-            : "border-zinc-200 bg-white focus:border-zinc-400",
+            ? "border-zinc-900 bg-zinc-50 dark:border-zinc-100 dark:bg-zinc-800"
+            : "border-zinc-200 bg-white focus:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-900 dark:focus:border-zinc-500",
         ].join(" ")}
       />
     ))
@@ -168,7 +168,7 @@ function OtpInput({
   return (
     <div className="flex items-center justify-center gap-2">
       {renderBoxes([0, 1, 2])}
-      <div className="mx-1 h-px w-4 bg-zinc-200" />
+      <div className="mx-1 h-px w-4 bg-zinc-200 dark:bg-zinc-700" />
       {renderBoxes([3, 4, 5])}
     </div>
   )
@@ -367,22 +367,30 @@ export function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#e8e8e8] flex items-center justify-center p-6 lg:p-10">
+    <div className="min-h-screen bg-[#e8e8e8] dark:bg-[#0a0a0b] flex items-center justify-center p-6 lg:p-10">
       <motion.div
         initial={{ opacity: 0, y: 28, filter: "blur(10px)" }}
         animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
         transition={{ duration: 0.7, ease: EXPO }}
-        className="w-full max-w-220 rounded-[28px] overflow-hidden flex min-h-140 shadow-[0_24px_80px_rgba(0,0,0,0.12),0_8px_24px_rgba(0,0,0,0.06)]"
+        className="w-full max-w-220 rounded-[28px] overflow-hidden flex min-h-140 shadow-[0_24px_80px_rgba(0,0,0,0.12),0_8px_24px_rgba(0,0,0,0.06)] dark:shadow-[0_24px_80px_rgba(0,0,0,0.5)] dark:ring-1 dark:ring-white/10"
       >
         {/* Left panel — form */}
-        <div className="flex-1 bg-white flex flex-col px-10 py-10 lg:px-14 lg:py-12">
+        <div className="flex-1 bg-white dark:bg-zinc-900 flex flex-col px-10 py-10 lg:px-14 lg:py-12">
           <div className="mb-10">
             <Image
               src="/drafted-icon-text-light.png"
               alt="Drafted OS"
               width={130}
               height={39}
-              className="object-contain"
+              className="object-contain dark:hidden"
+              style={{ height: "auto" }}
+            />
+            <Image
+              src="/drafted-icon-text-dark.png"
+              alt="Drafted OS"
+              width={130}
+              height={39}
+              className="hidden object-contain dark:block"
               style={{ height: "auto" }}
             />
           </div>
@@ -401,13 +409,13 @@ export function LoginPage() {
                     transition={stepTransition}
                   >
                     <div className="mb-8">
-                      <p className="text-xs text-zinc-400 uppercase tracking-[0.08em] mb-1.5">
+                      <p className="text-xs text-zinc-400 dark:text-zinc-500 uppercase tracking-[0.08em] mb-1.5">
                         Get started
                       </p>
-                      <h1 className="font-display text-[1.75rem] font-semibold text-zinc-900 tracking-tight leading-[1.2]">
+                      <h1 className="font-display text-[1.75rem] font-semibold text-zinc-900 dark:text-zinc-50 tracking-tight leading-[1.2]">
                         Welcome to Drafted OS.
                       </h1>
-                      <p className="text-zinc-500 text-sm leading-relaxed mt-2">
+                      <p className="text-zinc-500 dark:text-zinc-400 text-sm leading-relaxed mt-2">
                         Sign in or create your account.
                       </p>
                     </div>
@@ -416,7 +424,7 @@ export function LoginPage() {
                       <div className="space-y-1.5">
                         <label
                           htmlFor="email-input"
-                          className="block text-xs font-medium uppercase tracking-[0.08em] text-zinc-400"
+                          className="block text-xs font-medium uppercase tracking-[0.08em] text-zinc-400 dark:text-zinc-500"
                         >
                           Email
                         </label>
@@ -427,7 +435,7 @@ export function LoginPage() {
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
                           onKeyDown={(e) => e.key === "Enter" && handleSendOtp()}
-                          className="w-full px-4 py-3 text-sm border border-zinc-200 rounded-xl bg-white text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:border-zinc-400 transition-colors"
+                          className="w-full px-4 py-3 text-sm border border-zinc-200 rounded-xl bg-white text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-800/60 dark:text-zinc-50 dark:placeholder:text-zinc-500 dark:focus:border-zinc-500 transition-colors"
                         />
                       </div>
 
@@ -454,9 +462,9 @@ export function LoginPage() {
                       </ShimmerButton>
 
                       <div className="flex items-center gap-3">
-                        <div className="h-px flex-1 bg-zinc-100" />
-                        <span className="text-xs text-zinc-400">or</span>
-                        <div className="h-px flex-1 bg-zinc-100" />
+                        <div className="h-px flex-1 bg-zinc-100 dark:bg-zinc-800" />
+                        <span className="text-xs text-zinc-400 dark:text-zinc-500">or</span>
+                        <div className="h-px flex-1 bg-zinc-100 dark:bg-zinc-800" />
                       </div>
 
                       <motion.button
@@ -464,7 +472,7 @@ export function LoginPage() {
                         onClick={handleGoogleSignIn}
                         whileTap={{ scale: 0.985 }}
                         transition={{ duration: 0.1 }}
-                        className="flex w-full items-center justify-center gap-3 rounded-xl py-3 text-sm font-medium text-zinc-700 bg-zinc-50 border border-zinc-200 hover:bg-zinc-100 hover:border-zinc-300 transition-colors"
+                        className="flex w-full items-center justify-center gap-3 rounded-xl py-3 text-sm font-medium text-zinc-700 bg-zinc-50 border border-zinc-200 hover:bg-zinc-100 hover:border-zinc-300 dark:text-zinc-200 dark:bg-zinc-800/60 dark:border-zinc-700 dark:hover:bg-zinc-800 dark:hover:border-zinc-600 transition-colors"
                       >
                         <GoogleIcon />
                         Continue with Google
@@ -491,18 +499,18 @@ export function LoginPage() {
                       }}
                       whileTap={{ scale: 0.96 }}
                       transition={{ duration: 0.1 }}
-                      className="mb-7 text-sm text-zinc-400 hover:text-zinc-700 transition-colors"
+                      className="mb-7 text-sm text-zinc-400 hover:text-zinc-700 dark:text-zinc-500 dark:hover:text-zinc-200 transition-colors"
                     >
                       ← Back
                     </motion.button>
 
                     <div className="mb-8">
-                      <h2 className="font-display text-[1.75rem] font-semibold text-zinc-900 tracking-tight leading-[1.2]">
+                      <h2 className="font-display text-[1.75rem] font-semibold text-zinc-900 dark:text-zinc-50 tracking-tight leading-[1.2]">
                         Check your inbox.
                       </h2>
-                      <p className="text-zinc-500 text-sm leading-relaxed mt-2">
+                      <p className="text-zinc-500 dark:text-zinc-400 text-sm leading-relaxed mt-2">
                         We sent a 6-digit code to{" "}
-                        <span className="text-zinc-700 font-medium">{email}</span>
+                        <span className="text-zinc-700 dark:text-zinc-200 font-medium">{email}</span>
                       </p>
                     </div>
 
@@ -523,7 +531,7 @@ export function LoginPage() {
                         )}
                       </AnimatePresence>
 
-                      <p className="text-center text-xs text-zinc-400">
+                      <p className="text-center text-xs text-zinc-400 dark:text-zinc-500">
                         Didn&apos;t get it?{" "}
                         <button
                           type="button"
@@ -532,8 +540,8 @@ export function LoginPage() {
                           className={[
                             "transition-colors duration-150 disabled:cursor-default",
                             resendCooldown > 0
-                              ? "text-zinc-300"
-                              : "text-zinc-500 hover:text-zinc-900",
+                              ? "text-zinc-300 dark:text-zinc-600"
+                              : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100",
                           ].join(" ")}
                         >
                           {resendCooldown > 0
@@ -559,9 +567,9 @@ export function LoginPage() {
                     <motion.div
                       animate={{ rotate: 360 }}
                       transition={{ duration: 0.9, repeat: Infinity, ease: "linear" }}
-                      className="h-7 w-7 rounded-full border-2 border-zinc-200 border-t-zinc-900"
+                      className="h-7 w-7 rounded-full border-2 border-zinc-200 border-t-zinc-900 dark:border-zinc-700 dark:border-t-zinc-100"
                     />
-                    <p className="text-sm text-zinc-500">Signing you in…</p>
+                    <p className="text-sm text-zinc-500 dark:text-zinc-400">Signing you in…</p>
                   </motion.div>
                 )}
 

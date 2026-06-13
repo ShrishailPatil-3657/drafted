@@ -31,7 +31,7 @@ export const metadata: Metadata = {
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
-    title: "Drafted",
+    title: "Drafted OS",
     statusBarStyle: "black-translucent",
   },
   icons: {

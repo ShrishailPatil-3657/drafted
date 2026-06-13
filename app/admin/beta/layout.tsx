@@ -1,21 +1,10 @@
-import { redirect } from "next/navigation"
-import { createClient } from "@/lib/supabase/server"
+import { requireAdmin } from "@/lib/auth/is-admin"
 
-const ADMIN_USER_ID = process.env.ADMIN_USER_ID ?? ""
-
-export default async function AdminLayout({
+export default async function AdminBetaLayout({
   children,
 }: {
   children: React.ReactNode
 }) {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
-  if (!user || user.id !== ADMIN_USER_ID) {
-    redirect("/dashboard")
-  }
-
+  await requireAdmin()
   return <>{children}</>
 }

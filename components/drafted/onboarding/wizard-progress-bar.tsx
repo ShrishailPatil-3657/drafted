@@ -16,7 +16,7 @@ export function WizardProgressBar({ currentStep, totalSteps }: WizardProgressBar
   return (
     <div className="w-full space-y-2">
       <div className="flex items-center">
-        <div className="flex items-center gap-0.5 text-xs text-zinc-400 font-medium tabular-nums">
+        <div className="flex items-center gap-0.5 text-xs text-zinc-400 dark:text-zinc-500 font-medium tabular-nums">
           {/* digit flip — only the number morphs, the "/11" stays still */}
           <div className="relative h-3.5 w-5 overflow-hidden">
             <AnimatePresence mode="wait" initial={false}>
@@ -35,9 +35,9 @@ export function WizardProgressBar({ currentStep, totalSteps }: WizardProgressBar
           <span>/ {totalSteps}</span>
         </div>
       </div>
-      <div className="h-0.5 w-full bg-zinc-100 rounded-full overflow-hidden">
+      <div className="h-0.5 w-full bg-zinc-100 dark:bg-zinc-800 rounded-full overflow-hidden">
         <motion.div
-          className="h-full bg-zinc-900 rounded-full"
+          className="h-full bg-zinc-900 dark:bg-zinc-100 rounded-full"
           initial={false}
           animate={{ width: `${progress}%` }}
           transition={{ duration: 0.5, ease: EASE_OUT_EXPO }}

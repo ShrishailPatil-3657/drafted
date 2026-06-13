@@ -79,13 +79,15 @@ export function PillSelector({
               onClick={() => toggle(option)}
               className={cn(
                 'relative overflow-hidden px-4 py-1.5 rounded-full text-[13px] font-medium border transition-colors duration-200',
-                isActive ? 'border-zinc-900' : 'border-zinc-200 hover:border-zinc-400'
+                isActive
+                  ? 'border-zinc-900 dark:border-zinc-100'
+                  : 'border-zinc-200 hover:border-zinc-400 dark:border-zinc-700 dark:hover:border-zinc-500'
               )}
             >
               {/* spring fill */}
               <motion.span
                 aria-hidden
-                className="absolute inset-0 rounded-full bg-zinc-900 pointer-events-none"
+                className="absolute inset-0 rounded-full bg-zinc-900 dark:bg-zinc-50 pointer-events-none"
                 initial={false}
                 animate={{
                   clipPath: isActive
@@ -94,7 +96,7 @@ export function PillSelector({
                 }}
                 transition={fillTransition}
               />
-              <span className={cn('relative z-10 transition-colors duration-200', isActive ? 'text-white' : 'text-zinc-700')}>
+              <span className={cn('relative z-10 transition-colors duration-200', isActive ? 'text-white dark:text-zinc-900' : 'text-zinc-700 dark:text-zinc-300')}>
                 {option}
               </span>
             </motion.button>
@@ -110,13 +112,15 @@ export function PillSelector({
             onClick={() => setOtherExpanded((v) => !v)}
             className={cn(
               'relative overflow-hidden px-4 py-2 rounded-full text-sm font-medium border transition-colors duration-200',
-              otherExpanded ? 'border-zinc-900' : 'border-zinc-200 hover:border-zinc-400'
+              otherExpanded
+                ? 'border-zinc-900 dark:border-zinc-100'
+                : 'border-zinc-200 hover:border-zinc-400 dark:border-zinc-700 dark:hover:border-zinc-500'
             )}
           >
             {/* spring fill */}
             <motion.span
               aria-hidden
-              className="absolute inset-0 rounded-full bg-zinc-900 pointer-events-none"
+              className="absolute inset-0 rounded-full bg-zinc-900 dark:bg-zinc-50 pointer-events-none"
               initial={false}
               animate={{
                 clipPath: otherExpanded
@@ -125,7 +129,7 @@ export function PillSelector({
               }}
               transition={fillTransition}
             />
-            <span className={cn('relative z-10 flex items-center gap-1 transition-colors duration-200', otherExpanded ? 'text-white' : 'text-zinc-700')}>
+            <span className={cn('relative z-10 flex items-center gap-1 transition-colors duration-200', otherExpanded ? 'text-white dark:text-zinc-900' : 'text-zinc-700 dark:text-zinc-300')}>
               Other
               <motion.span
                 animate={{ rotate: otherExpanded ? 180 : 0 }}
@@ -157,7 +161,7 @@ export function PillSelector({
                 onOtherChange?.(e.target.value)
               }}
               placeholder={otherPlaceholder}
-              className="w-full px-4 py-2.5 text-sm border border-zinc-200 rounded-xl bg-white text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:border-zinc-400 transition-colors"
+              className="w-full px-4 py-2.5 text-sm border border-zinc-200 rounded-xl bg-white text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-800/60 dark:text-zinc-50 dark:placeholder:text-zinc-500 dark:focus:border-zinc-500 transition-colors"
             />
           </motion.div>
         )}

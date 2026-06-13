@@ -1,6 +1,7 @@
 "use server"
 
 import { createClient } from "@/lib/supabase/server"
+import { createAdminClient } from "@/lib/supabase/admin"
 import { redirect } from "next/navigation"
 
 export async function sendOtp(email: string): Promise<{ error?: string }> {
@@ -30,6 +31,14 @@ export async function verifyOtp(
   }
 
   const userId = data.user.id
+
+  // Log the login for admin activity tracking. Fire-and-forget via the
+  // service-role client (user_events has no public RLS policy) so a logging
+  // hiccup never blocks sign-in.
+  createAdminClient()
+    .from("user_events")
+    .insert({ user_id: userId, event_type: "login" })
+    .then(() => {}, () => {})
 
   // The signup trigger (assign_beta_plan_on_signup) creates the subscription row
   // — valid plan + a randomly assigned A/B cohort — when the auth user is
@@ -86,6 +95,19 @@ export async function verifyOtp(
 
 export async function signOut(): Promise<void> {
   const supabase = await createClient()
+
+  // Log the logout before tearing down the session, while we can still read the
+  // user. Fire-and-forget via the service-role client.
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (user) {
+    await createAdminClient()
+      .from("user_events")
+      .insert({ user_id: user.id, event_type: "logout" })
+      .then(() => {}, () => {})
+  }
+
   await supabase.auth.signOut()
   redirect("/login")
 }

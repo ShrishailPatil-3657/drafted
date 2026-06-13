@@ -1,6 +1,7 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { PLAN_LIMITS, type Plan } from '@/lib/payments/client'
+import { isUnlimitedEmail } from '@/lib/auth/is-admin'
 
 // Free-tier hard limits (before any subscription)
 export const IDEAS_PER_MONTH = 3
@@ -56,15 +57,21 @@ function nextMonthReset(): string {
 export async function getMonthlyUsage(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   supabase: SupabaseClient<any>,
-  userId: string
+  userId: string,
+  email?: string | null
 ): Promise<MonthlyUsage> {
   const since = monthStart()
 
-  const [subRes, capturesRes, createPostRes, postsRes] = await Promise.all([
+  const [subRes, profileRes, capturesRes, createPostRes, postsRes] = await Promise.all([
     supabase
       .from('subscriptions')
       .select('status, plan, is_beta')
       .eq('user_id', userId)
+      .maybeSingle(),
+    supabase
+      .from('profiles')
+      .select('is_admin')
+      .eq('id', userId)
       .maybeSingle(),
     supabase
       .from('captures')
@@ -84,6 +91,28 @@ export async function getMonthlyUsage(
       .eq('user_id', userId)
       .gte('created_at', since),
   ])
+
+  // Two tiers get unlimited, unmetered access — no plan limits, no beta window:
+  //  1. Admins (profiles.is_admin; ADMIN_USER_ID env is a bootstrap fallback).
+  //  2. Anyone on the company @draftedos.com domain (unlimited, but not admin).
+  const isAdmin =
+    (profileRes.data?.is_admin ?? false) ||
+    (!!process.env.ADMIN_USER_ID && userId === process.env.ADMIN_USER_ID)
+  if (isAdmin || isUnlimitedEmail(email)) {
+    return {
+      ideasUsed: (capturesRes.count ?? 0) + (createPostRes.count ?? 0),
+      postsGenerated: postsRes.count ?? 0,
+      ideasLimit: Infinity,
+      postsLimit: Infinity,
+      isPaid: true,
+      isBeta: subRes.data?.is_beta ?? false,
+      betaActive: true,
+      betaExpired: false,
+      hasAccess: true,
+      plan: subRes.data?.plan === 'pro' ? 'pro' : 'starter',
+      resetsOn: nextMonthReset(),
+    }
+  }
 
   const subStatus = subRes.data?.status ?? 'free'
   // The `plan` column can hold values outside our pricing tiers (e.g.
