@@ -7,23 +7,17 @@ import { Composer } from "./composer"
 import { IdeaGenerator } from "./idea-generator"
 import { Followup } from "./followup"
 import { Variations } from "./variations"
-import { Editor, type EditorMedia } from "./editor"
-import type { TagCandidate } from "./tag-panel"
-import { uploadPostImage } from "@/lib/create/upload"
+import { Editor } from "./editor"
 import type { PostAngle } from "@/lib/create/angles"
 import { useAnalytics } from "@/hooks/use-analytics"
+import { usePostEditor } from "@/hooks/use-post-editor"
 import {
-  detectPostMentions,
   generateFollowup,
   generateVariations,
-  getRecognitionScore,
   publishPost,
   recordDislike,
-  refinePost,
   saveDraft,
   schedulePost,
-  searchMentions,
-  type PostMention,
 } from "@/actions/posts"
 import type { MonthlyUsage } from "@/lib/usage"
 
@@ -68,21 +62,27 @@ export function CreatePostFlow({
   const [followupAnswers, setFollowupAnswers] = React.useState<string[]>([])
   const [variations, setVariations] = React.useState<string[]>([])
   const [activeVariation, setActiveVariation] = React.useState(0)
-  const [content, setContent] = React.useState("")
   const [postId, setPostId] = React.useState<string | undefined>()
-  const [media, setMedia] = React.useState<EditorMedia>(null)
-  const [uploadingMedia, setUploadingMedia] = React.useState(false)
-  const [mentions, setMentions] = React.useState<PostMention[]>([])
-  const [detectedNames, setDetectedNames] = React.useState<string[]>([])
+
+  // Shared editor brain (content, refine, media, tagging, recognition score).
+  const editor = usePostEditor({
+    postId,
+    initialContent: "",
+    angle,
+    sourceIdea: idea,
+    persist: true,
+    onRefined: () => capture({ event: "post_refined", instruction: "improve_panel" }),
+  })
+  const content = editor.content
+  const setContent = editor.setContent
+  const media = editor.media
 
   const [busy, setBusy] = React.useState(false)
-  const [refining, setRefining] = React.useState(false)
   const [publishing, setPublishing] = React.useState(false)
   const [scheduling, setScheduling] = React.useState(false)
   const [autosave, setAutosave] = React.useState<"idle" | "saving" | "saved">("idle")
   const [error, setError] = React.useState<string | null>(null)
   const [doneKind, setDoneKind] = React.useState<"published" | "scheduled">("published")
-  const [recognitionScore, setRecognitionScore] = React.useState<number | null>(null)
 
   // ─── transitions ───
   async function runVariations(answers: string[], feedback = "", previous?: string[]) {
@@ -130,8 +130,7 @@ export function CreatePostFlow({
     })
     setActiveVariation(i)
     setContent(picked)
-    setMentions([])
-    setDetectedNames([])
+    editor.setMentions([])
     setStage("editor")
     setAutosave("saving")
     const res = await saveDraft({
@@ -150,12 +149,12 @@ export function CreatePostFlow({
       setError(res.error)
     }
     // Surface names to offer tagging (non-blocking).
-    detectPostMentions({ content: picked }).then((r) => {
-      if (r.success) setDetectedNames(r.data.names)
-    })
+    void editor.detectNames(picked)
   }
 
-  // ─── editor autosave (debounced) ───
+  // ─── editor content autosave (debounced) ───
+  // Media/mention/refine persistence is owned by usePostEditor; this only mirrors
+  // plain typing into the draft row.
   const firstEditorRender = React.useRef(true)
   React.useEffect(() => {
     if (stage !== "editor" || !postId) return
@@ -165,81 +164,11 @@ export function CreatePostFlow({
     }
     setAutosave("saving")
     const t = setTimeout(async () => {
-      const res = await saveDraft({
-        id: postId,
-        content,
-        angle,
-        sourceIdea: idea,
-        mediaUrl: media?.url ?? null,
-        mediaType: media?.type ?? null,
-      })
+      const res = await saveDraft({ id: postId, content, angle, sourceIdea: idea })
       setAutosave(res.success ? "saved" : "idle")
     }, 1200)
     return () => clearTimeout(t)
-  }, [content, stage, postId, angle, idea, media])
-
-  // ─── recognition score (debounced, editor only) ───
-  React.useEffect(() => {
-    if (stage !== "editor" || !content.trim() || !postId) return
-    const t = setTimeout(async () => {
-      const res = await getRecognitionScore({ postId, content })
-      if (res.success) setRecognitionScore(res.data.score)
-    }, 2000)
-    return () => clearTimeout(t)
-  }, [content, stage, postId])
-
-  async function onRefine(instruction: string) {
-    capture({ event: "post_refined", instruction })
-    setRefining(true)
-    setError(null)
-    const res = await refinePost({ content, instruction })
-    setRefining(false)
-    if (res.success) setContent(res.data.content)
-    else setError(res.error)
-  }
-
-  async function onAddImage(file: File) {
-    setUploadingMedia(true)
-    setError(null)
-    const res = await uploadPostImage(file)
-    setUploadingMedia(false)
-    if ("url" in res) {
-      capture({ event: "post_image_uploaded", file_type: file.type })
-      const m: EditorMedia = { url: res.url, type: "image" }
-      setMedia(m)
-      if (postId) await saveDraft({ id: postId, content, angle, sourceIdea: idea, mediaUrl: m.url, mediaType: m.type })
-    } else {
-      setError(res.error)
-    }
-  }
-
-  function onRemoveMedia() {
-    capture({ event: "post_image_removed" })
-    setMedia(null)
-    if (postId) void saveDraft({ id: postId, content, angle, sourceIdea: idea, mediaUrl: null, mediaType: null })
-  }
-
-  async function onSearchMention(query: string) {
-    const res = await searchMentions({ query })
-    return res.success ? { candidates: res.data.candidates } : { error: res.error }
-  }
-
-  function onAddMention(c: TagCandidate) {
-    if (mentions.some((m) => m.urn === c.urn)) return
-    capture({ event: "post_mention_added", entity_type: c.urn.includes(":organization:") ? "organization" : "person" })
-    // The tagged name must appear in the text for LinkedIn to anchor the tag.
-    const nextContent = content.includes(c.name) ? content : `${content}\n\n${c.name}`
-    const next = [...mentions, { name: c.name, urn: c.urn }]
-    setMentions(next)
-    if (nextContent !== content) setContent(nextContent)
-    if (postId) void saveDraft({ id: postId, content: nextContent, mentions: next })
-  }
-
-  function onRemoveMention(urn: string) {
-    const next = mentions.filter((m) => m.urn !== urn)
-    setMentions(next)
-    if (postId) void saveDraft({ id: postId, mentions: next })
-  }
+  }, [content, stage, postId, angle, idea])
 
   async function onSaveDraft() {
     setAutosave("saving")
@@ -292,7 +221,7 @@ export function CreatePostFlow({
         angle,
         word_count: content.split(/\s+/).filter(Boolean).length,
         has_image: Boolean(media),
-        has_mentions: mentions.length > 0,
+        has_mentions: editor.mentions.length > 0,
       })
       setDoneKind("published")
       setStage("done")
@@ -307,14 +236,9 @@ export function CreatePostFlow({
     setFollowupQuestions([])
     setFollowupAnswers([])
     setVariations([])
-    setContent("")
     setPostId(undefined)
-    setMedia(null)
-    setUploadingMedia(false)
-    setMentions([])
-    setDetectedNames([])
+    editor.reset()
     setAutosave("idle")
-    setRecognitionScore(null)
     firstEditorRender.current = true
   }
 
@@ -479,8 +403,7 @@ export function CreatePostFlow({
 
       {stage === "editor" && (
         <Editor
-          content={content}
-          setContent={setContent}
+          editor={editor}
           variations={variations}
           activeVariation={activeVariation}
           onSelectVariation={(i) => {
@@ -488,25 +411,13 @@ export function CreatePostFlow({
             setContent(variations[i] ?? "")
           }}
           author={author}
-          media={media}
-          onAddImage={onAddImage}
-          onRemoveMedia={onRemoveMedia}
-          uploadingMedia={uploadingMedia}
-          mentions={mentions}
-          detectedNames={detectedNames}
-          onSearchMention={onSearchMention}
-          onAddMention={onAddMention}
-          onRemoveMention={onRemoveMention}
           linkedinConnected={linkedinConnected}
           autosave={autosave}
-          refining={refining}
-          onRefine={onRefine}
           onSaveDraft={onSaveDraft}
           onSchedule={onSchedule}
           onPublish={onPublish}
           publishing={publishing}
           scheduling={scheduling}
-          recognitionScore={recognitionScore}
         />
       )}
 

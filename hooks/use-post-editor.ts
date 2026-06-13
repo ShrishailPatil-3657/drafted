@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import {
   detectPostMentions,
   generateFollowup,
@@ -84,20 +84,20 @@ export function usePostEditor(opts: {
   const [answers, setAnswers] = useState<string[]>([])
   const [followupLoading, setFollowupLoading] = useState(false)
 
-  // Re-sync when a different post is opened (panel/review reuse one instance).
-  const lastPostId = useRef(postId)
-  useEffect(() => {
-    if (lastPostId.current === postId) return
-    lastPostId.current = postId
-    setContentState(initialContent)
-    setMedia(initialMedia)
-    setMentions(initialMentions ?? [])
+  // Surfaces that reuse one instance across posts (none today — every surface
+  // keys/remounts) would re-seed here. Kept minimal: no re-sync effect, so a
+  // late-arriving postId (create flow) never clobbers in-progress content.
+
+  const reset = useCallback(() => {
+    setContentState("")
+    setMedia(null)
+    setMentions([])
     setDetectedNames([])
-    setRecognitionScore(initialScore)
+    setRecognitionScore(null)
     setQuestions([])
     setAnswers([])
     setError(null)
-  }, [postId, initialContent, initialMedia, initialMentions, initialScore])
+  }, [])
 
   const setContent = useCallback(
     (v: string) => {
@@ -267,6 +267,7 @@ export function usePostEditor(opts: {
   return {
     content,
     setContent,
+    reset,
     error,
     setError,
     recognitionScore,
@@ -283,6 +284,7 @@ export function usePostEditor(opts: {
     onRemoveMedia,
     // mentions
     mentions,
+    setMentions,
     detectedNames,
     detectNames,
     onSearchMention,
