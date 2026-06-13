@@ -46,8 +46,10 @@ export function usePostEditor(opts: {
   angle?: string | null
   sourceIdea?: string | null
   persist: boolean
-  /** Called after any change to the canonical content (edit or refine). */
+  /** Called on every content change (edit or refine) — fires per keystroke. */
   onContentChange?: (content: string) => void
+  /** Called only after a refine result is applied (and persisted when persist). */
+  onRefined?: (content: string) => void
   /** Called after media changes so the host can mirror it (e.g. for publish). */
   onMediaChange?: (media: PostEditorMedia) => void
   /** Called after mentions change. */
@@ -63,6 +65,7 @@ export function usePostEditor(opts: {
     sourceIdea,
     persist,
     onContentChange,
+    onRefined,
     onMediaChange,
     onMentionsChange,
   } = opts
@@ -135,11 +138,12 @@ export function usePostEditor(opts: {
         const next = res.data.content
         if (persist && postId) await saveDraft({ id: postId, content: next })
         setContent(next)
+        onRefined?.(next)
       } finally {
         setRefining(false)
       }
     },
-    [content, persist, postId, setContent],
+    [content, persist, postId, setContent, onRefined],
   )
 
   const applyHookStyle = useCallback(
