@@ -8,8 +8,6 @@ import type { UsePostEditor } from "@/hooks/use-post-editor"
 
 const LINKEDIN_LIMIT = 3000
 
-export type EditorMedia = { url: string; type: "image" | "video" } | null
-
 /**
  * Create-flow editor stage. Thin shell around the shared `PostEditor` plus the
  * create flow's action bar (autosave indicator, Save draft / Schedule / Publish).
