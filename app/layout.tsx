@@ -37,6 +37,29 @@ export const metadata: Metadata = {
   icons: {
     apple: "/icons/apple-touch-icon.png",
   },
+  openGraph: {
+    title: "Drafted OS · AI content engine for B2B founders",
+    description:
+      "Write LinkedIn posts in your exact voice. Show up consistently, build your audience, and generate inbound leads without spending hours writing.",
+    siteName: "Drafted OS",
+    type: "website",
+    url: "https://app.draftedos.com",
+    images: [
+      {
+        url: "https://app.draftedos.com/Drafted-OS-og-image.png",
+        width: 1200,
+        height: 630,
+        alt: "Drafted OS · AI content engine for B2B founders",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Drafted OS · AI content engine for B2B founders",
+    description:
+      "Write LinkedIn posts in your exact voice. Show up consistently, build your audience, and generate inbound leads without spending hours writing.",
+    images: ["https://app.draftedos.com/Drafted-OS-og-image.png"],
+  },
 };
 
 export const viewport: Viewport = {
