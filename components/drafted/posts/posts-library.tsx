@@ -157,9 +157,9 @@ export function PostsLibrary({
 
       <div className={`flex gap-6 ${selectedPost ? "items-start" : ""}`}>
         {/* Post list */}
-        <div className={`${selectedPost ? "hidden md:block md:w-80 lg:w-96 shrink-0" : "w-full"}`}>
+        <div className={`${selectedPost ? "hidden md:flex md:flex-col md:w-80 lg:w-96 shrink-0 md:max-h-[calc(100vh-10rem)] md:overflow-y-auto scrollbar-hide [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]" : "w-full"}`}>
           {/* Tab bar */}
-          <div className="mb-5 flex flex-wrap gap-1.5">
+          <div className="mb-5 flex flex-wrap gap-1.5 sticky top-0 bg-background/95 backdrop-blur-sm pb-2 z-10">
             {TABS.map((t) => {
               const active = tab === t.key
               const n = tabCount(t)
@@ -255,7 +255,7 @@ export function PostsLibrary({
         {selectedPost && (
           <div className={`
             ${selectedPost
-              ? "fixed inset-0 z-40 md:static md:inset-auto md:flex-1 md:rounded-2xl md:border md:border-border md:bg-background"
+              ? "fixed inset-0 z-40 md:sticky md:top-8 md:inset-auto md:flex-1 md:rounded-2xl md:border md:border-border md:bg-background md:max-h-[calc(100vh-6rem)] md:overflow-y-auto"
               : "hidden"}
             flex flex-col bg-background overflow-hidden
           `}>
