@@ -35,6 +35,10 @@ export const metadata: Metadata = {
     statusBarStyle: "black-translucent",
   },
   icons: {
+    icon: [
+      { url: "/favicon-dark.png", media: "(prefers-color-scheme: dark)" },
+      { url: "/favicon-light.png", media: "(prefers-color-scheme: light)" },
+    ],
     apple: "/icons/apple-touch-icon.png",
   },
   openGraph: {
