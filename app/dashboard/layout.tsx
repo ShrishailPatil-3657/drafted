@@ -6,6 +6,8 @@ import { SiteHeader } from "@/components/site-header"
 import { MobileTabBar } from "@/components/drafted/mobile-tab-bar"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { PostHogIdentify } from "@/components/drafted/posthog-identify"
+import { ActivityTracker } from "@/components/drafted/activity-tracker"
+import { InstallPrompt } from "@/components/drafted/pwa/install-prompt"
 import { BetaUI } from "@/components/drafted/beta/beta-ui-wrapper"
 import { getBetaDaysRemaining } from "@/actions/beta"
 
@@ -49,6 +51,7 @@ export default async function DashboardLayout({
       email={user.email}
       name={profile?.full_name}
     />
+    <ActivityTracker />
     <SidebarProvider
       style={
         {
@@ -66,9 +69,10 @@ export default async function DashboardLayout({
           avatar: profile?.avatar_url ?? "",
         }}
       />
-      <SidebarInset className="pb-16 md:pb-0">
+      <SidebarInset className="min-w-0 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-0">
         {isBeta && <BetaUI daysRemaining={daysRemaining} />}
         <SiteHeader />
+        <InstallPrompt />
         {children}
       </SidebarInset>
       <MobileTabBar />

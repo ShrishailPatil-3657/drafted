@@ -21,6 +21,7 @@ import {
 import {
   FileTextIcon,
   HomeIcon,
+  LightbulbIcon,
   MicIcon,
   ChartBarIcon,
   CalendarIcon,
@@ -104,6 +105,11 @@ export function AppSidebar({ user, reviewCount = 0, ...props }: AppSidebarProps)
       url: "/dashboard/posts",
       icon: <FileTextIcon />,
       badge: liveReviewCount,
+    },
+    {
+      title: "Ideas",
+      url: "/dashboard/ideas",
+      icon: <LightbulbIcon />,
     },
     {
       title: "Voice Profile",

@@ -29,7 +29,7 @@ export default async function Page() {
       .order("created_at", { ascending: false })
       .then((r) => (r.data ?? []) as PostLite[]),
     getLinkedInConnection(user.id),
-    getMonthlyUsage(supabase, user.id),
+    getMonthlyUsage(supabase, user.id, user.email),
   ])
 
   // Derived from the single posts fetch above (no extra queries).

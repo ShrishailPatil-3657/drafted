@@ -2,6 +2,7 @@
 
 import { createAdminClient } from "@/lib/supabase/admin"
 import { createClient } from "@/lib/supabase/server"
+import { isCurrentUserAdmin } from "@/lib/auth/is-admin"
 import { Resend } from "resend"
 import {
   betaWelcomeHtml,
@@ -12,7 +13,6 @@ import {
   endOfBetaText,
 } from "@/lib/email/beta"
 
-const ADMIN_USER_ID = process.env.ADMIN_USER_ID ?? ""
 const BETA_END_DATE = process.env.BETA_END_DATE ?? ""
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "https://draftedos.com"
 const FOUNDER_EMAIL = process.env.FOUNDER_EMAIL ?? "lordsvp001@gmail.com"
@@ -20,14 +20,11 @@ const FOUNDER_EMAIL = process.env.FOUNDER_EMAIL ?? "lordsvp001@gmail.com"
 /**
  * Server Actions are reachable as POST endpoints regardless of which page calls
  * them, so admin reads must gate themselves — the page-level guard is not
- * enough. Returns true only for the configured admin user.
+ * enough. Backed by the `profiles.is_admin` flag (with an env bootstrap
+ * fallback) so every admin account, not just one, can use the beta tools.
  */
 async function isAdmin(): Promise<boolean> {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  return !!user && !!ADMIN_USER_ID && user.id === ADMIN_USER_ID
+  return isCurrentUserAdmin()
 }
 
 function formatDate(iso: string): string {
@@ -58,11 +55,7 @@ export async function trackBetaEvent(
 export async function createBetaInvite(
   email?: string
 ): Promise<{ url: string; token: string } | { error: string }> {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user || user.id !== ADMIN_USER_ID) return { error: "Unauthorized" }
+  if (!(await isAdmin())) return { error: "Unauthorized" }
 
   const admin = createAdminClient()
   const { data, error } = await admin
@@ -148,11 +141,7 @@ export async function applyForBeta(
 export async function approveBetaApplication(
   applicationId: string
 ): Promise<{ error?: string; success?: true }> {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user || user.id !== ADMIN_USER_ID) return { error: "Unauthorized" }
+  if (!(await isAdmin())) return { error: "Unauthorized" }
 
   const admin = createAdminClient()
   const { data: app } = await admin
@@ -276,11 +265,7 @@ export async function sendBetaWelcomeEmail(
 export async function sendEndOfBetaEmail(
   userId: string
 ): Promise<{ error?: string; success?: true }> {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user || user.id !== ADMIN_USER_ID) return { error: "Unauthorized" }
+  if (!(await isAdmin())) return { error: "Unauthorized" }
 
   const admin = createAdminClient()
   const { data: authUser } = await admin.auth.admin.getUserById(userId)
@@ -494,11 +479,7 @@ export async function getBetaApplications(): Promise<
     appliedAt: string
   }[]
 > {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user || user.id !== ADMIN_USER_ID) return []
+  if (!(await isAdmin())) return []
 
   const admin = createAdminClient()
   const { data } = await admin

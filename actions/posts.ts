@@ -29,6 +29,7 @@ import {
 import { getFounderMemory, upsertFounderMemory, upsertVoiceMetrics, savePostAnalytics } from '@/actions/memory'
 import type { FounderMemory, PreGenerationContext } from '@/types/voice'
 import { getMonthlyUsage, isAtIdeaLimit, isAtPostLimit, BETA_ENDED_MESSAGE } from '@/lib/usage'
+import { sendPushToUser } from '@/lib/push/send'
 import { getLinkedInToken } from '@/lib/linkedin/connection'
 import { publishStoredPost } from '@/lib/linkedin/publish-post'
 import { searchEntities, LinkedInAccessError, type EntityCandidate } from '@/lib/linkedin/search'
@@ -153,7 +154,7 @@ export async function generateVariations(input: {
   if (!user) return { success: false, error: 'Not authenticated' }
   if (!input.idea.trim()) return { success: false, error: 'Tell me your idea first.' }
 
-  const usage = await getMonthlyUsage(supabase, user.id)
+  const usage = await getMonthlyUsage(supabase, user.id, user.email)
   if (usage.betaExpired) return { success: false, error: BETA_ENDED_MESSAGE }
 
   try {
@@ -421,6 +422,17 @@ async function runCaptureGeneration(
       .from('captures')
       .update({ status: 'ready', updated_at: new Date().toISOString() })
       .eq('id', captureId)
+
+    // Ping any devices the founder left behind. Never let a push failure mark
+    // the capture as failed — the posts are already saved.
+    if (insertedPosts?.length) {
+      const count = insertedPosts.length
+      await sendPushToUser(userId, {
+        title: 'Your posts are ready',
+        body: `${count} draft${count === 1 ? '' : 's'} waiting in Review`,
+        url: '/dashboard/posts?tab=needs-review',
+      }).catch((err) => console.error('[runCaptureGeneration:push]', err))
+    }
   } catch (err) {
     console.error('[runCaptureGeneration]', err)
     await admin
@@ -443,7 +455,7 @@ export async function createCapture(input: {
   const rawText = input.rawText.trim()
   if (!rawText) return { success: false, error: 'Tell me your thought first.' }
 
-  const usage = await getMonthlyUsage(supabase, user.id)
+  const usage = await getMonthlyUsage(supabase, user.id, user.email)
   if (usage.betaExpired) return { success: false, error: BETA_ENDED_MESSAGE }
   if (isAtIdeaLimit(usage)) {
     return {
@@ -485,7 +497,7 @@ export async function generateFromCapture(input: {
   const { supabase, user } = await authed()
   if (!user) return { success: false, error: 'Not authenticated' }
 
-  const usage = await getMonthlyUsage(supabase, user.id)
+  const usage = await getMonthlyUsage(supabase, user.id, user.email)
   if (usage.betaExpired) return { success: false, error: BETA_ENDED_MESSAGE }
 
   const { data: capture, error } = await supabase
@@ -672,7 +684,7 @@ export async function saveDraft(input: {
 
   // For new posts only, enforce beta-expiry + the monthly idea limit.
   if (!input.id) {
-    const usage = await getMonthlyUsage(supabase, user.id)
+    const usage = await getMonthlyUsage(supabase, user.id, user.email)
     if (usage.betaExpired) return { success: false, error: BETA_ENDED_MESSAGE }
     if (isAtIdeaLimit(usage)) {
       return {
@@ -724,7 +736,7 @@ export async function schedulePost(input: {
     return { success: false, error: 'Pick a time in the future.' }
   }
 
-  const usage = await getMonthlyUsage(supabase, user.id)
+  const usage = await getMonthlyUsage(supabase, user.id, user.email)
   if (usage.betaExpired) return { success: false, error: BETA_ENDED_MESSAGE }
 
   const { data, error } = await supabase
@@ -858,7 +870,7 @@ export async function publishPost(input: {
   const { supabase, user } = await authed()
   if (!user) return { success: false, error: 'Not authenticated' }
 
-  const usage = await getMonthlyUsage(supabase, user.id)
+  const usage = await getMonthlyUsage(supabase, user.id, user.email)
   if (usage.betaExpired) return { success: false, error: BETA_ENDED_MESSAGE }
 
   // Fetch original content to compute edit diff before publishing
