@@ -4,13 +4,14 @@ import { useEffect, useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useTheme } from "next-themes"
-import { Moon, Sun, LayoutDashboard, Users, FlaskConical, ArrowLeft } from "lucide-react"
+import { Moon, Sun, LayoutDashboard, Users, FlaskConical, UserMinus, ArrowLeft } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 
 const NAV = [
   { href: "/admin", label: "Overview", icon: LayoutDashboard, exact: true },
   { href: "/admin/users", label: "Users", icon: Users, exact: false },
+  { href: "/admin/leads", label: "Leads", icon: UserMinus, exact: false },
   { href: "/admin/beta", label: "Beta", icon: FlaskConical, exact: false },
 ]
 

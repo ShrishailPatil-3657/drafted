@@ -94,6 +94,9 @@ export function OnboardingWizard({ initialName }: Props) {
   const [isFinishing, setIsFinishing] = useState(false)
   const [isSaved, setIsSaved] = useState(false)
   const [countdown, setCountdown] = useState(8)
+  // Where to send the user once onboarding is saved: into the app if they have
+  // access, otherwise to pricing to start their trial (onboard-first flow).
+  const [destination, setDestination] = useState('/dashboard')
 
   const { text: completion, setText: setCompletion, isLoading, stream: streamPreview } = useTextStream('/api/voice/preview')
   const { text: refinement, isLoading: isRefineLoading, stream: streamRefine } = useTextStream('/api/voice/refine')
@@ -157,12 +160,12 @@ export function OnboardingWizard({ initialName }: Props) {
 
   useEffect(() => {
     if (isSaved && countdown === 0) {
-      router.push('/dashboard')
+      router.push(destination)
     }
-  }, [isSaved, countdown, router])
+  }, [isSaved, countdown, router, destination])
 
   function handleContinue() {
-    router.push('/dashboard')
+    router.push(destination)
   }
 
   // Reactive message
@@ -241,6 +244,7 @@ export function OnboardingWizard({ initialName }: Props) {
         setSaveError(result.error ?? 'Something went wrong. Try again.')
         return
       }
+      setDestination(result?.hasAccess ? '/dashboard' : '/pricing?start=trial')
       setIsSaving(false)
       setIsSaved(true)
       return

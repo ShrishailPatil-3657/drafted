@@ -35,7 +35,7 @@
 | AI — MVP | **Groq** (Llama 4 Scout) | Free tier. 300–500 tok/s. 512K context. OpenAI-SDK compatible. |
 | AI — Production | **Claude API** (Anthropic) | Best voice fidelity. Upgrade via one file change. |
 | AI SDK | **Vercel AI SDK** (`ai`) | Unified streaming for Groq + Claude. Same interface, swap providers. |
-| Payments | **Stripe** | No monthly fee. Webhooks via API route. |
+| Payments | **Polar** | Merchant of Record (handles global tax). Checkout + customer portal via `@polar-sh/sdk`; webhook via API route. |
 | Email | **Resend** | 3,000 emails/month free tier. |
 | Analytics | **PostHog** | 1M events/month free. Installed from day one. |
 | Images | **fal.ai** | Defer to Week 2+. Free credits cover MVP. |
@@ -53,7 +53,7 @@ drafted/
 ├── app/
 │   ├── (auth)/                 # Public routes: login, signup, onboarding quiz
 │   ├── (dashboard)/            # Protected routes: editor, calendar, analytics, settings
-│   ├── api/                    # API Routes ONLY for: Stripe webhooks, LinkedIn OAuth
+│   ├── api/                    # API Routes ONLY for: Polar webhooks, LinkedIn OAuth
 │   ├── layout.tsx              # Root layout with providers
 │   └── globals.css             # Tailwind v4 + CSS variables
 ├── components/
@@ -96,7 +96,7 @@ AI generation
 
 | Use Server Actions for | Use API Routes (`app/api/`) for |
 |------------------------|---------------------------------|
-| All form submissions | Stripe webhooks |
+| All form submissions | Polar webhooks |
 | All database mutations | LinkedIn OAuth callback |
 | AI post generation | LinkedIn API publishing |
 | User settings updates | Any inbound external webhook |
@@ -263,10 +263,11 @@ GROQ_API_KEY=
 # AI — Production (swap when ready — only lib/ai/client.ts changes)
 ANTHROPIC_API_KEY=
 
-# Payments
-STRIPE_SECRET_KEY=
-NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=
-STRIPE_WEBHOOK_SECRET=
+# Payments — Polar (Merchant of Record). Product IDs are hardcoded in lib/payments/client.ts.
+POLAR_SERVER=production
+POLAR_ACCESS_TOKEN=
+POLAR_WEBHOOK_SECRET=
+NEXT_PUBLIC_PAYMENTS_LIVE=
 
 # Email
 RESEND_API_KEY=

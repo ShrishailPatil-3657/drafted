@@ -10,6 +10,7 @@ import { ActivityTracker } from "@/components/drafted/activity-tracker"
 import { InstallPrompt } from "@/components/drafted/pwa/install-prompt"
 import { BetaUI } from "@/components/drafted/beta/beta-ui-wrapper"
 import { getBetaDaysRemaining } from "@/actions/beta"
+import { getDashboardAccess } from "@/lib/usage"
 
 /**
  * The shared app shell — sidebar + header — for every page under /dashboard.
@@ -40,6 +41,13 @@ export default async function DashboardLayout({
     ])
 
   if (!profile?.onboarding_completed) redirect("/onboarding")
+
+  // Hard access gate: only active/trialing plans, active beta, admins, and the
+  // company domain may enter. Everyone else is sent to pricing to start a trial.
+  const access = await getDashboardAccess(supabase, user.id, user.email)
+  if (!access.hasAccess) {
+    redirect(`/pricing?subscription=${access.betaExpired ? "beta_ended" : "required"}`)
+  }
 
   const isBeta = subscription?.is_beta === true
   const daysRemaining = isBeta ? await getBetaDaysRemaining() : 0

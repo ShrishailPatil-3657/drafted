@@ -34,6 +34,10 @@ export async function GET(req: Request) {
   const supabase = createAdminClient()
   const resend = new Resend(process.env.RESEND_API_KEY)
 
+  // Self-service billing lives on the app's settings page, which opens the Polar
+  // customer portal via createPortalSession().
+  const manageBillingUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? 'https://app.draftedos.com'}/dashboard/settings`
+
   // Find trialing subscriptions where trial ends exactly 5 days from now (UTC date match)
   const targetDate = new Date()
   targetDate.setUTCDate(targetDate.getUTCDate() + 5)
@@ -84,14 +88,14 @@ export async function GET(req: Request) {
         planName,
         chargeAmount,
         chargeDate: formatDate(sub.trial_ends_at!),
-        manageBillingUrl: 'https://app.lemonsqueezy.com/my-orders',
+        manageBillingUrl,
       }),
       text: trialReminderText({
         name: user.name,
         planName,
         chargeAmount,
         chargeDate: formatDate(sub.trial_ends_at!),
-        manageBillingUrl: 'https://app.lemonsqueezy.com/my-orders',
+        manageBillingUrl,
       }),
     })
 

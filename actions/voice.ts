@@ -5,11 +5,12 @@ import { after } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { buildVoicePreviewPrompt, extractMemoryFromSamplePosts } from '@/lib/ai/client'
 import { upsertFounderMemory } from '@/actions/memory'
+import { getDashboardAccess } from '@/lib/usage'
 import type { VoiceAnswers, GeneratedVoiceProfile } from '@/types/voice'
 
 export async function saveVoiceProfile(
   answers: VoiceAnswers
-): Promise<{ success: boolean; error?: string }> {
+): Promise<{ success: boolean; error?: string; hasAccess?: boolean }> {
   await cookies()
   const supabase = await createClient()
 
@@ -92,6 +93,10 @@ export async function saveVoiceProfile(
     return { success: false, error: 'Failed to save profile. Please try again.' }
   }
 
+  // Decide where onboarding sends them next: into the app if they already have
+  // access (beta/plan/admin), otherwise to pricing to start a trial.
+  const { hasAccess } = await getDashboardAccess(supabase, user.id, user.email)
+
   // Fire-and-forget: extract beliefs/themes/dictionary from sample posts and seed founder memory
   const samplePosts = step4?.raw_posts?.filter(Boolean) ?? []
   const founderType = step0?.founder_type ?? null
@@ -113,7 +118,7 @@ export async function saveVoiceProfile(
     }
   })
 
-  return { success: true }
+  return { success: true, hasAccess }
 }
 
 export async function savePostFooter(
