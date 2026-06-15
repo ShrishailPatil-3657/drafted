@@ -41,6 +41,46 @@ export function betaWindowOpen(): boolean {
   return Date.now() < t
 }
 
+export type AccessState = {
+  /** Can reach the dashboard: active/trialing plan, active beta, admin, or company domain. */
+  hasAccess: boolean
+  /** Beta tester whose window has closed and who hasn't subscribed yet. */
+  betaExpired: boolean
+}
+
+/**
+ * Lightweight gate used by the dashboard layout — decides whether a user may
+ * enter the app, without the usage-count queries `getMonthlyUsage` runs. Admins
+ * and @draftedos.com always pass; otherwise access needs an active/trialing plan
+ * or an open beta window.
+ */
+export async function getDashboardAccess(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: SupabaseClient<any>,
+  userId: string,
+  email?: string | null
+): Promise<AccessState> {
+  const [{ data: profile }, { data: sub }] = await Promise.all([
+    supabase.from('profiles').select('is_admin').eq('id', userId).maybeSingle(),
+    supabase.from('subscriptions').select('status, is_beta').eq('user_id', userId).maybeSingle(),
+  ])
+
+  const isAdmin =
+    (profile?.is_admin ?? false) ||
+    (!!process.env.ADMIN_USER_ID && userId === process.env.ADMIN_USER_ID)
+  if (isAdmin || isUnlimitedEmail(email)) {
+    return { hasAccess: true, betaExpired: false }
+  }
+
+  const status = sub?.status ?? 'free'
+  const isBeta = sub?.is_beta ?? false
+  const isPaid = status === 'active' || status === 'trialing'
+  const betaActive = isBeta && betaWindowOpen()
+  const betaExpired = isBeta && !betaActive && !isPaid
+
+  return { hasAccess: betaActive || isPaid, betaExpired }
+}
+
 function monthStart(): string {
   const d = new Date()
   d.setDate(1)

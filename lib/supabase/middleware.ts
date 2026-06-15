@@ -35,6 +35,7 @@ export async function updateSession(request: NextRequest) {
   const isPublicPath =
     pathname.startsWith('/login') ||
     pathname.startsWith('/signup') ||
+    pathname.startsWith('/pricing') ||
     pathname.startsWith('/api/auth/callback')
 
   const isApiRoute = pathname.startsWith('/api/')
