@@ -56,7 +56,16 @@ export const isCurrentUserAdmin = cache(async (): Promise<boolean> => {
  * which page calls them, so every admin action must call this itself.
  */
 export async function requireAdmin(): Promise<void> {
-  if (!(await isCurrentUserAdmin())) {
+  const user = await getCurrentUser()
+  // No user means a transient/expired session (e.g. the Supabase token was
+  // mid-refresh after a tab switch), not a non-admin. Re-auth via /login where
+  // the proxy can actually rotate cookies, instead of silently bouncing an
+  // admin into the user app.
+  if (!user) {
+    redirect('/login')
+  }
+  const supabase = await createClient()
+  if (!(await isUserIdAdmin(supabase, user.id))) {
     redirect('/dashboard')
   }
 }

@@ -11,7 +11,7 @@ export type AbCohort = 'a' | 'b'
 // this one cohort. The cohort dimension stays wired (products, columns) so real
 // A/B testing can be switched back on later via first-touch cohort bucketing.
 // To resume A/B: stop forcing ACTIVE_COHORT and bucket the visitor at first touch.
-export const ACTIVE_COHORT: AbCohort = 'a'
+export const ACTIVE_COHORT: AbCohort = 'b'
 
 // Prices in USD/month displayed to user (not what LS charges — see BILLING_TOTALS)
 export const PRICES: Record<Plan, Record<BillingCycle, Record<AbCohort, number>>> = {
