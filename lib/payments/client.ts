@@ -6,6 +6,13 @@ export type Plan = 'starter' | 'pro'
 export type BillingCycle = 'monthly' | '6month' | 'yearly'
 export type AbCohort = 'a' | 'b'
 
+// A/B price testing is PAUSED — at current volume a price split yields no signal
+// and risks the landing price not matching what we charge. Everyone sees and pays
+// this one cohort. The cohort dimension stays wired (products, columns) so real
+// A/B testing can be switched back on later via first-touch cohort bucketing.
+// To resume A/B: stop forcing ACTIVE_COHORT and bucket the visitor at first touch.
+export const ACTIVE_COHORT: AbCohort = 'a'
+
 // Prices in USD/month displayed to user (not what LS charges — see BILLING_TOTALS)
 export const PRICES: Record<Plan, Record<BillingCycle, Record<AbCohort, number>>> = {
   starter: {

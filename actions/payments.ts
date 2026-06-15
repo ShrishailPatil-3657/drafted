@@ -9,6 +9,7 @@ import {
   PAYWALL_ENABLED,
   FREE_POST_LIMIT,
   POLAR_SERVER,
+  ACTIVE_COHORT,
   getProductId,
   type Plan,
   type BillingCycle,
@@ -121,19 +122,12 @@ export async function createCheckoutSession(
   cycle: BillingCycle = 'monthly',
   cohort?: AbCohort
 ) {
-  const { supabase, user } = await authed()
+  const { user } = await authed()
   if (!user) redirect('/login')
 
-  // Resolve cohort — fall back to the stored one, then default to 'b' (lower price)
-  let resolvedCohort = cohort
-  if (!resolvedCohort) {
-    const { data: sub } = await supabase
-      .from('subscriptions')
-      .select('ab_cohort')
-      .eq('user_id', user.id)
-      .maybeSingle()
-    resolvedCohort = (sub?.ab_cohort as AbCohort | null) ?? 'b'
-  }
+  // A/B paused: charge the single active cohort regardless of the stored one, so
+  // what we charge always matches what the landing/pricing page shows.
+  const resolvedCohort = ACTIVE_COHORT
 
   const productId = getProductId(plan, cycle, resolvedCohort)
   if (!productId) {

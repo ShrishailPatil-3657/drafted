@@ -5,7 +5,7 @@ import { createCheckoutSession } from '@/actions/payments'
 import { PricingPlans } from '@/components/drafted/pricing/pricing-plans'
 import { PaywallTracker } from '@/components/drafted/pricing/paywall-tracker'
 import { Button } from '@/components/ui/button'
-import type { AbCohort, Plan, BillingCycle } from '@/lib/payments/client'
+import { ACTIVE_COHORT, type AbCohort, type Plan, type BillingCycle } from '@/lib/payments/client'
 
 export const metadata = { title: 'Pricing — Drafted OS' }
 
@@ -31,7 +31,8 @@ export default async function PricingPage({
     data: { user },
   } = await supabase.auth.getUser()
 
-  let cohort: AbCohort = 'b' // default: show lower prices to logged-out visitors
+  // Single price for everyone (A/B paused — see ACTIVE_COHORT).
+  const cohort: AbCohort = ACTIVE_COHORT
   // Only treat *active* beta as beta — an expired beta tester must see the plans
   // so they can actually subscribe and keep their account.
   let betaActive = false
@@ -39,11 +40,10 @@ export default async function PricingPage({
   if (user) {
     const { data: sub } = await supabase
       .from('subscriptions')
-      .select('ab_cohort, is_beta')
+      .select('is_beta')
       .eq('user_id', user.id)
       .maybeSingle()
 
-    if (sub?.ab_cohort) cohort = sub.ab_cohort as AbCohort
     betaActive = (sub?.is_beta ?? false) && betaWindowOpen()
   }
 

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { Resend } from 'resend'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { trialReminderHtml, trialReminderText } from '@/lib/email/trial-reminder'
-import { PRICES, type Plan, type BillingCycle, type AbCohort } from '@/lib/payments/client'
+import { PRICES, ACTIVE_COHORT, type Plan, type BillingCycle } from '@/lib/payments/client'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -75,8 +75,7 @@ export async function GET(req: Request) {
 
     const plan = (sub.plan ?? 'starter') as Plan
     const cycle = (sub.billing_cycle ?? 'monthly') as BillingCycle
-    const cohort = (sub.ab_cohort ?? 'b') as AbCohort
-    const chargeAmount = PRICES[plan][cycle][cohort]
+    const chargeAmount = PRICES[plan][cycle][ACTIVE_COHORT]
     const planName = plan === 'pro' ? 'Pro' : 'Starter'
 
     const { error: sendError } = await resend.emails.send({
