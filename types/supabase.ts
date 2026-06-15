@@ -518,6 +518,8 @@ export type Database = {
           lemonsqueezy_customer_id: string | null
           lemonsqueezy_subscription_id: string | null
           plan: string | null
+          polar_customer_id: string | null
+          polar_subscription_id: string | null
           status: string
           stripe_customer_id: string | null
           stripe_subscription_id: string | null
@@ -536,6 +538,8 @@ export type Database = {
           lemonsqueezy_customer_id?: string | null
           lemonsqueezy_subscription_id?: string | null
           plan?: string | null
+          polar_customer_id?: string | null
+          polar_subscription_id?: string | null
           status?: string
           stripe_customer_id?: string | null
           stripe_subscription_id?: string | null
@@ -554,6 +558,8 @@ export type Database = {
           lemonsqueezy_customer_id?: string | null
           lemonsqueezy_subscription_id?: string | null
           plan?: string | null
+          polar_customer_id?: string | null
+          polar_subscription_id?: string | null
           status?: string
           stripe_customer_id?: string | null
           stripe_subscription_id?: string | null
